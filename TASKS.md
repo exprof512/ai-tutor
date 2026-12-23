@@ -1,6 +1,6 @@
 # ExamTutor — план и статус
 
-Последнее обновление: **2026-12-23**: MVP принят (`5eaf9bd`), расширение v2 (Release 1.1) — в работе. Статусы: `[x]` готово и проверено (есть артефакт/тест/лог), `[~]` в работе/частично/финальная проверка не завершена, `[ ]` не начато, `[!]` заблокировано внешним условием.
+Последнее обновление: **2026-12-23**: MVP принят (`5eaf9bd`), расширение v2 (Release 1.1) — **реализовано и принято** (`75ed156`; см. «Финальная сверка v2» в конце). Статусы: `[x]` готово и проверено (есть артефакт/тест/лог), `[~]` в работе/частично/финальная проверка не завершена, `[ ]` не начато, `[!]` заблокировано внешним условием.
 
 > **Где доказательства:** фактические тесты, логи, скриншоты и ограничения — в [`docs/TESTING.md`](docs/TESTING.md) (MVP — §1–8, расширение — §9). План релизов — [`docs/RELEASE_PLAN.md`](docs/RELEASE_PLAN.md). Контракт — [`docs/EXTENSION_SPEC.md`](docs/EXTENSION_SPEC.md), продуктовые принципы — [`docs/MASTER_PROMPT_V2.md`](docs/MASTER_PROMPT_V2.md). Раздел «Расширение (v2)» ниже — единственный список задач/владельцев для 1.1–1.3.
 
@@ -14,7 +14,7 @@
 | JDK | Temurin 17.0.20.1 | AGP 8.7.3/Kotlin 2.0.21 |
 | Android SDK | `C:\Android`: platform 35, build-tools 34/35; `D:\Android\sdk`: emulator 37.2.12, system image android-35 google_apis x86_64 | AVD `examTutor` (+ копия `examTutorLead`), данные в `data/android`, эмулятор работает (WHPX) |
 | Gradle | 8.11.1 + кэш | восстановлен в `data/gradle-home`; сборка с `--no-watch-fs` |
-| Docker / Docker Desktop | **установлен** (обновлено 2026-12-23) | Docker Desktop 29.10.2, Compose 5.8.1; на момент baseline отсутствовал. `docker compose up --build -d` для v2 — **финальная проверка lead**, см. TESTING §9 |
+| Docker / Docker Desktop | **установлен** (обновлено 2026-12-23) | Docker Desktop 29.10.2, Compose 5.8.1; на момент baseline отсутствовал. `docker compose --env-file .env.docker up -d --build` проверен: 4 контейнера healthy, `/readyz` DB/Redis/Qdrant/AI=true, миграции/seed/RAG 52 points, E2E ALL PASS; см. TESTING §9 |
 | Системный curl | не работает (`SEC_E_NO_CREDENTIALS`) | скачивания через Python urllib/pip/httpx |
 | DeepSeek API key | **предоставлен, live smoke выполнен** (обновлено 2026-12-23) | smoke: `deepseek-flash`, evaluator, 2335 токенов, ≈$0.0007743, 1.239 с (`data/logs/deepseek-live-smoke.log`); на момент baseline ключа не было. Полный live E2E v2 — TESTING §9 |
 | Права | не администратор | ACL `D:\Github` исправлена с одобрения (backup/rollback: `D:\acl-recovery-examtutor`); системные установки не выполнялись |
@@ -84,7 +84,7 @@
 - [x] `docker-compose.yml` (backend, postgres 16, redis 7, qdrant, healthchecks, volumes, localhost-only datastores), `backend/Dockerfile` (non-root, entrypoint: migrate+seed+uvicorn), `.dockerignore`, `.env.example`
 - [x] `scripts/start_backend_local.py`, `run_emulator.ps1`, `create_avd.ps1`, `wait_emulator.py`, `build_android.ps1`, `validate_infra.py`, `smoke_e2e.py`, `smoke_ai.py`, `ingest_fipi.py`
 - [x] `validate_infra.py`: **109 checks, 0 errors, 3 warnings** (placeholder passwords, Docker not tested)
-- [~] `docker compose up --build` не запускался на момент baseline (Docker отсутствовал). На 2026-12-23 Docker Desktop установлен (29.10.2 / Compose 5.8.1); прогон compose для v2 — **финальная проверка lead**, см. TESTING §9
+- [x] На момент baseline Docker отсутствовал. 2026-12-23 Docker Desktop установлен (29.10.2 / Compose 5.8.1), compose v2 поднят и проверен (4 healthy, миграции/seed/RAG, E2E); см. TESTING §9.3
 - [x] Локальный E2E: PostgreSQL 16 (pgserver) + миграция + seed + FastAPI + Qdrant embedded + in-memory rate limit; **ALL PASS**
 - [x] RAG/HTTP/ownership/refresh/delete/readiness проверены; секреты не в git; `.env` ignored; debug keystore — не секрет
 - [~] Независимый security-аудит не завершён (квота провайдера); ручные проверки + тесты guard’ов/allowlist/ownership; rate-limit 429, 413, SQLi, fuzz — не прогонялись отдельно (см. TESTING §7)
@@ -163,7 +163,7 @@
 - [~] **AI-06.** AI-report: минимальный контекст (без лишних ПДн); текст жалобы — данные, не инструкция; не подмешивать в промпты. — owner: AI + Backend
 - [~] **AI-07.** Usage/cost: токены/стоимость/лимиты, cost guard, согласование с billing (`ai_usage_logs`, `cost_limit_reached`). — owner: AI
 - [x] **AI-08.** Live DeepSeek smoke: `deepseek-flash`, evaluator, 2335 токенов, ≈$0.0007743, 1.239 с (`data/logs/deepseek-live-smoke.log`); **не** полный live-диалог. — owner: AI + lead
-- [~] **AI-09.** Live-диалог тьютора с верификацией (welcome→wrong→hint→explain→correct), сохранение model/prompt, 402 FREE, апгрейд — финальная проверка lead/QA в TESTING §9. — owner: AI + QA
+- [x] **AI-09.** Live-диалог тьютора (welcome→wrong→hint→explain→correct) на live DeepSeek, model/prompt/usage/verification сохранены; E2E v2. AI-квота 402 на HTTP не исчерпывалась (unit + диагностическая 402 в E2E); см. TESTING §9. — owner: AI + QA
 - [ ] **AI-10.** Eval-набор, red-team, независимая оценка качества/согласия проверок, метрики, независимый верификатор — 1.3. — owner: AI + QA
 
 ### Data Engineer (`Data`)
@@ -180,7 +180,7 @@
 
 ### DevOps Engineer (`DevOps`)
 
-- [~] **OPS-01.** Docker Desktop установлен (29.10.2; Compose 5.8.1). `docker compose up --build -d`: postgres/redis/qdrant/backend, `/readyz`, миграции+seed, `/admin` — **финальная проверка lead**, TESTING §9. — owner: DevOps (lead)
+- [x] **OPS-01.** Docker Desktop установлен; `docker compose --env-file .env.docker up -d --build`: postgres/redis/qdrant/backend healthy, `/readyz` все проверки true, миграции 0001→0002, seed, RAG fastembed 52 points, `/admin`, live E2E; см. TESTING §9.3. — owner: DevOps (lead)
 - [~] **OPS-02.** Compose/env: `BILLING_PROVIDER`, `ADMIN_EMAIL/ADMIN_PASSWORD/ADMIN_NAME`, `GOOGLE_PLAY_PACKAGE_NAME/GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/GOOGLE_PLAY_WEBHOOK_SECRET`, `VERIFIER_PROVIDER/VERIFIER_MODEL`, `UPLOAD_DIR`, volumes; `.env.example`/`.env.docker.example` без секретов. `AI_DAILY_COST_LIMIT_USD` в коде/`.env.example` на 2026-12-23 не найден — добавить глобальный предохранитель или зафиксировать, что действует только per-plan `ai_cost_per_day_usd`. — owner: DevOps
 - [~] **OPS-03.** Entrypoint: миграции + seed (content/admin/skills/rules/plans); uploads volume; healthchecks; `/admin`; запуск после зависимостей. — owner: DevOps
 - [~] **OPS-04.** Скрипты: `seed_admin`, `seed_billing`/`seed_skills`, reconcile, smoke; команды в DEPLOYMENT/RUNBOOK/ENVIRONMENT. — owner: DevOps + Backend
@@ -224,7 +224,7 @@
 |---|---|---|
 | `docs/MASTER_PROMPT_V2.md`, `docs/RELEASE_PLAN.md`, 7 новых docs, ADR 0010–0014 | docs-ext / Architect | [x] написаны; ссылки и факты сверяются |
 | `README`, `ARCHITECTURE`, `DATABASE`, `API`, `SECURITY`, `DEPLOYMENT`, `ENVIRONMENT`, `RUNBOOK`, `TESTING` | docs-ext / lead | [~] обновлены под v2; финальная сверка после кода |
-| Фактические счётчики backend/Android тестов v2 | QA / lead | [ ] заполнить из логов в TESTING §9; **не выдумывать** |
+| Фактические счётчики backend/Android тестов v2 | QA / lead | [x] backend **330 passed**; Android **29 passed**; E2E v2 **ALL PASS**; live 27 вызовов ≈$0.015644 — TESTING §9 |
 | Docker Compose runtime, live DeepSeek E2E, Android v2 APK/скриншоты | lead / DevOps / Android / QA | [~] см. TESTING §9; live smoke DeepSeek уже подтверждён отдельно |
 | Google Play real, цены, юридическая экспертиза | PM / Security / lead | [ ] 1.2 |
 

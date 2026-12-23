@@ -14,7 +14,7 @@
 | RAG: fastembed retrieval | **Проверен** (отдельный прогон) | similarity 0.743 / 0.294 / 0.448; `/rag/search` на живом backend вернул официальный чанк |
 | Инфраструктура | **PASS статически** (109 checks, 0 ошибок, 3 предупреждения) — на момент MVP | `scripts/validate_infra.py`; `docker compose up` тогда **не запускался**; обновление — §9 |
 | DeepSeek live smoke | **OK** (обновлено 2026-12-23): `deepseek-flash`, evaluator, 2335 токенов, ≈$0.0007743, 1.239 с | `data/logs/deepseek-live-smoke.log`; **один вызов**, не полный E2E — §9 |
-| Расширение 1.1 (v2) | **В работе / не подтверждено** | §9: backend/Android тесты, E2E v2, Docker, live, verification, billing, admin; счётчики — только из логов |
+| Расширение 1.1 (v2) | **Принято** (см. §9) | backend 330 passed, Android 29 passed, E2E v2 ALL PASS, Docker Compose healthy, live DeepSeek, verification/billing/admin/RBAC — §9 |
 | Независимый security-аудит / Android QA | **Не завершены** (субагенты остановлены лимитом квоты провайдера) | ручные проверки ниже; см. §7 |
 
 ## 2. Backend: 137 passed
