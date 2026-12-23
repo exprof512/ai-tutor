@@ -137,6 +137,7 @@ def main() -> int:
         print("topics:", [(t["title"][:25], t["mastery"], t["status"]) for t in res["topics"]])
         print("plan_id:", res.get("plan_id"))
         check("diagnostic has plan", bool(res.get("plan_id")), str(res.keys()))
+        check("diagnostic names strengths after a short test", len(res.get("strengths", [])) > 0, str(res.get("strengths")))
 
     # --- plan
     r = c.get(API + "/study-plan", headers=h)
@@ -224,6 +225,7 @@ def main() -> int:
             s = r.json()
             print("after correct:", {k: s[k] for k in ("status", "attempts", "hints_used", "help_level", "progress", "can_rewind")}, "|", s["messages"][-1]["content"][:220])
             check("tutor solved", s["status"] == "solved" and s["progress"] == 100, str({k: s[k] for k in ("status", "progress")}))
+            check("tutor success message is not duplicated", not s["messages"][-1]["content"].startswith("Верно! Верно!"), s["messages"][-1]["content"][:120])
         # list sessions
         r = c.get(API + "/tutor/sessions", headers=h)
         check("tutor list 200", r.status_code == 200 and len(r.json()["items"]) >= 1, r.text[:300])

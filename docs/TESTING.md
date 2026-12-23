@@ -7,7 +7,7 @@
 | Проверка | Результат | Доказательство |
 |---|---|---|
 | Backend pytest | **137 passed** (3.69 s) | `backend/tests/*`; см. §2 |
-| HTTP E2E (`scripts/smoke_e2e.py`) | **ALL PASS** | `data/logs/lead-smoke-final.log`; см. §3 |
+| HTTP E2E (`scripts/smoke_e2e.py`) | **ALL PASS** (включая проверки strengths и отсутствия дубля «Верно!») | `data/logs/lead-smoke-final-latest.log` (последний код на :8001; `lead-smoke-final.log` — первый прогон); см. §3 |
 | Android debug build | **BUILD SUCCESSFUL** | APK `dist/Examtutor-debug.apk` (20 028 009 байт, финальная пересборка с полировкой), `BUILD SUCCESSFUL in 1m 48s` |
 | Android UI на эмуляторе | **Основной сценарий пройден вручную/через adb** | 14 скриншотов в [`docs/assets/`](assets/); см. §4 |
 | Android unit-тесты (domain) | **13 passed, 0 failures** | `android/domain/src/test/.../RulesTest.kt`; `:domain:test` BUILD SUCCESSFUL |
@@ -43,7 +43,7 @@ backend\.venv\Scripts\python.exe scripts\smoke_e2e.py
 # RESULT: ALL PASS
 ```
 
-Проверено по реальному HTTP (лог `data/logs/lead-smoke-final.log`):
+Проверено по реальному HTTP (финальный лог `data/logs/lead-smoke-final-latest.log`; последние backend-правки проверены на отдельном процессе :8001 с тем же PostgreSQL и копией Qdrant; основной :8000 остаётся для демо):
 
 1. `/readyz` 200; `register` 201; `me`; `PUT profile` (ОГЭ, цель 24, 45 мин, дата 2027-06-09).
 2. Каталог: 14 ОГЭ заданий, фильтр по теме/сложности; `TaskDetail` **не содержит** `correct_answer`/`solution`/`hint_planner`.
@@ -56,6 +56,7 @@ backend\.venv\Scripts\python.exe scripts\smoke_e2e.py
 9. Refresh rotation: старый refresh после ротации → 401; новый работает; logout → refresh 401.
 10. **Readiness после 10 активных попыток**: `status=available`, `percent=75`, `level=high`, `confidence=low`, basis «10 попыток по 7 темам; 8 верных; диагностика: 83%…»; поля прогноза балла нет (`predicted_exam_score` отсутствует), disclaimer присутствует.
 11. Logout 204; удаление аккаунта 204; повторный login → 401.
+12. После финальных правок: `strengths` в результате диагностики непусты (даже при короткой диагностике); сообщение об успехе тьютора не содержит дубля «Верно! Верно!»; `RESULT: ALL PASS`.
 
 Ограничение E2E: для автоматических ответов на диагностику скрипт читает эталоны из `backend/content/tasks.json` (QA-приёмка), сопоставляя по детерминированному UUID5 — API до отправки эталоны не отдаёт. Проверка rate limiting, SQL-injection и 413 в этот HTTP-скрипт не входят (см. §7).
 
