@@ -25,7 +25,12 @@ import ru.examtutor.domain.model.TutorSessionSummary
 import ru.examtutor.domain.model.User
 
 interface AuthRepository {
-    suspend fun register(email: String, password: String, displayName: String): AppResult<AuthResult>
+    suspend fun register(
+        email: String,
+        password: String,
+        displayName: String,
+        role: String = "student",
+    ): AppResult<AuthResult>
     suspend fun login(email: String, password: String): AppResult<AuthResult>
     suspend fun me(): AppResult<User>
 
@@ -103,6 +108,8 @@ interface ProgressRepository {
 interface UserPreferencesRepository {
     suspend fun themeMode(): ThemeMode
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun userRole(): String
+    suspend fun setUserRole(role: String)
     suspend fun isOnboardingSeen(): Boolean
     suspend fun setOnboardingSeen(seen: Boolean)
     suspend fun activeDiagnosticId(): String?

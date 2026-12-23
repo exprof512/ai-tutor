@@ -1052,5 +1052,36 @@
       "publication_year": 2026,
       "document_version": "1.0"
     }
+  },
+  {
+    "slug": "oge-quadratic-roots",
+    "exam_type": "oge",
+    "subject_code": "math",
+    "topic_code": "oge_algebra",
+    "exam_number": 9,
+    "difficulty": 2,
+    "task_type": "short_answer",
+    "answer_format": "text",
+    "statement": "Решите уравнение $x^2 - 5x + 6 = 0$. В ответе запишите корни в порядке возрастания через точку с запятой.",
+    "choices": null,
+    "correct_answer": "2;3",
+    "tolerance": null,
+    "unit": null,
+    "hint_ladder": [
+      "Уравнение уже имеет вид $ax^2+bx+c=0$. Выпишите коэффициенты: $a=1$, $b=-5$, $c=6$.",
+      "Вычислите дискриминант по формуле $D=b^2-4ac=(-5)^2-4\\cdot1\\cdot6$.",
+      "Найдите корни по формуле $x_{1,2}=\\frac{-b\\pm\\sqrt{D}}{2a}$ и запишите их в порядке возрастания через точку с запятой."
+    ],
+    "concept_explanation": "Квадратное уравнение $ax^2+bx+c=0$ решают через дискриминант $D=b^2-4ac$. Если $D>0$, уравнение имеет два различных действительных корня: $x_{1,2}=\\frac{-b\\pm\\sqrt{D}}{2a}$. Для приведённого уравнения $x^2+px+q=0$ по теореме Виета сумма корней равна $-p$, а произведение — $q$; это удобно для проверки: $2+3=5$, $2\\cdot3=6$.",
+    "solution": "Решим уравнение $x^2-5x+6=0$. Здесь $a=1$, $b=-5$, $c=6$.\n$D=b^2-4ac=(-5)^2-4\\cdot1\\cdot6=25-24=1$.\n$x_{1,2}=\\frac{-b\\pm\\sqrt{D}}{2a}=\\frac{5\\pm1}{2}$, поэтому $x_1=2$, $x_2=3$.\nПроверка по теореме Виета: $2+3=5$, $2\\cdot3=6$ — верно.\nОтвет: 2;3.",
+    "criteria": null,
+    "source": {
+      "kind": "exam_tutor_original",
+      "label": "ExamTutor · авторское задание",
+      "url": null,
+      "publisher": "ExamTutor",
+      "publication_year": 2026,
+      "document_version": "1.0"
+    }
   }
 ]

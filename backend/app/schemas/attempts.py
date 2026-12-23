@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -44,6 +44,8 @@ class AttemptResult(BaseModel):
     topic_mastery: TopicMasteryOut | None = None
     plan_updated: bool = False
     progress: AttemptProgressOut
+    # Extension v2: стандартизированный результат Verification Engine.
+    verification: dict[str, Any] | None = None
 
 
 __all__ = ["AttemptCreate", "AttemptProgressOut", "AttemptResult", "TopicMasteryOut"]

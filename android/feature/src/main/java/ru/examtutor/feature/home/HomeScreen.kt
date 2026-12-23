@@ -101,6 +101,7 @@ import ru.examtutor.feature.components.AppErrorView
 import ru.examtutor.feature.components.AppInlineError
 import ru.examtutor.feature.components.MainScaffold
 import ru.examtutor.feature.components.ScreenHeader
+import ru.examtutor.feature.family.PendingFamilyBanner
 import ru.examtutor.feature.navigation.MainTab
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -220,6 +221,7 @@ fun HomeScreen(
     onOpenDiagnostic: (String?) -> Unit,
     onOpenPlan: () -> Unit,
     onOpenExamSetup: () -> Unit,
+    onOpenProfile: () -> Unit = { onTab(MainTab.PROFILE) },
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -256,6 +258,7 @@ fun HomeScreen(
                         onOpenTutor = onOpenTutor,
                         onOpenDiagnostic = onOpenDiagnostic,
                         onOpenPlan = onOpenPlan,
+                        onOpenProfile = onOpenProfile,
                     )
                 }
                 else -> HomeSkeleton()
@@ -280,6 +283,7 @@ private fun HomeContent(
     onOpenTutor: (String) -> Unit,
     onOpenDiagnostic: (String?) -> Unit,
     onOpenPlan: () -> Unit,
+    onOpenProfile: () -> Unit,
 ) {
     val colors = ExamTheme.colors
     val user = state.user ?: return
@@ -330,6 +334,13 @@ private fun HomeContent(
                     onRetry = onRefresh,
                 )
             }
+        }
+
+        item(key = "family-pending-banner") {
+            PendingFamilyBanner(
+                onOpenProfile = onOpenProfile,
+                modifier = Modifier.padding(horizontal = Space.x4, vertical = Space.x2),
+            )
         }
         if (state.planError != null) {
             item {

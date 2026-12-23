@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, Query, status
 from app.api.v1.deps import CurrentUser, DbSession
 from app.core.errors import AppError
 from app.core.rate_limit import ai_rate_limit
+from app.core.roles import require_student
 from app.schemas.tutor import (
     TutorMessageCreate,
     TutorSessionCreate,
@@ -29,6 +30,7 @@ from app.schemas.tutor import (
 )
 from app.services.ai.errors import AIError
 from app.services.ai.service import AIService, get_ai_service
+from app.services.billing import check_cost_budget, consume as consume_quota
 from app.services.rag.service import RAGService, get_rag_service
 from app.services.tutor.service import TutorService
 
@@ -68,6 +70,10 @@ async def create_tutor_session(
     ai_service: AIService = Depends(get_ai_service),
     rag_service: RAGService = Depends(get_rag_service),
 ) -> TutorSessionOut:
+    require_student(user)
+    # Extension v2: entitlement-квоты и ограничение расходов на пользователя.
+    await check_cost_budget(db, user.id)
+    await consume_quota(db, user.id, "ai_messages")
     service = TutorService(db, ai_service=ai_service, rag_service=rag_service)
     try:
         return await service.create_session(user, payload)
@@ -118,6 +124,10 @@ async def post_tutor_message(
     ai_service: AIService = Depends(get_ai_service),
     rag_service: RAGService = Depends(get_rag_service),
 ) -> TutorSessionOut:
+    require_student(user)
+    # Extension v2: каждый AI-ход расходует дневную/месячную квоту и бюджет.
+    await check_cost_budget(db, user.id)
+    await consume_quota(db, user.id, "ai_messages")
     service = TutorService(db, ai_service=ai_service, rag_service=rag_service)
     try:
         return await service.post_message(user, session_id, payload)
@@ -135,6 +145,7 @@ async def rewind_tutor_session(
     user: CurrentUser,
     db: DbSession,
 ) -> TutorSessionOut:
+    require_student(user)
     service = TutorService(db)
     return await service.rewind(user, session_id)
 

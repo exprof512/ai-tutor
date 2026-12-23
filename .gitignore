@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.test
+!.env.docker.example
 
 # Python
 __pycache__/
@@ -13,6 +14,9 @@ venv/
 .pytest_cache/
 .pytest_tmp/
 pytest-cache-files-*/
+backend/.pytest_tmp*/
+backend/et_sa_probe*/
+backend/pt_probe*/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -30,6 +34,7 @@ backend/.tmp*/
 backend/_tmp*
 backend/pytest-cache-files-*/
 backend/.local/
+backend/data/
 *.sqlite3
 *.db
 *.log

@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Numeric, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, synonym
 from sqlalchemy.types import Uuid
 
 from app.db.base import Base, CreatedAtMixin
@@ -40,6 +40,9 @@ class AiUsageLog(Base, CreatedAtMixin):
     completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     estimated_cost_usd: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 8), nullable=True)
+    # Совместимый алиас для аналитики/экономики Extension v2: физически это
+    # тот же столбец estimated_cost_usd (без изменения схемы).
+    cost_usd = synonym("estimated_cost_usd")
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="ok")
     error_code: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

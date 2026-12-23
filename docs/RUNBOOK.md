@@ -53,6 +53,8 @@ backend\.venv\Scripts\python.exe scripts\start_backend_local.py --pgdata data\pg
 
 ## 4. DeepSeek live-проверка
 
+> **Статус 2026-12-23:** ключ предоставлен; smoke выполнен успешно (`deepseek-flash`, evaluator, 2335 токенов, ≈$0.0007743, 1.239 с; лог `data/logs/deepseek-live-smoke.log`). Полный live E2E с тьютором/верификацией — см. TESTING §9.
+
 1. Получить ключ в <https://platform.deepseek.com/api_keys>, вписать в локальный `.env` (`DEEPSEEK_API_KEY=...`), не коммитить.
 2. `AI_PROVIDER=deepseek`, `DEEPSEEK_MODEL=deepseek-flash`; перезапустить backend.
 3. `backend\.venv\Scripts\python.exe scripts\smoke_ai.py` — один структурированный запрос, печатает usage/стоимость; ключ не печатается. Проверить `/readyz` → `ai_configured=true`.
@@ -88,3 +90,59 @@ backend\.venv\Scripts\python.exe scripts\smoke_e2e.py   # требуется з�
 2. Qdrant: `ingest_fipi.py --recreate` тем же эмбеддером; при недоступности RAG тьютор продолжает без источников.
 3. Android: очистить данные приложения (`adb shell pm clear ru.examtutor.app`) при «залипшем» состоянии или удалить/переустановить APK; при ошибке refresh приложение очистит токены и вернёт на Auth.
 4. Секреты: при подозрении на утечку — отозвать ключ DeepSeek, сменить JWT_SECRET/пароли БД/Redis, перевыпустить `.env`; проверить `git status`/историю на секреты.
+
+## 8. Расширение 1.1: запуск, админка, seed
+
+```powershell
+cd D:\Github\exam-tutor\backend
+.\.venv\Scripts\python.exe -m alembic upgrade head            # 0001 + 0002
+.\.venv\Scripts\python.exe -m scripts.seed_content            # + hooks: plans/skills/rules/admin
+# отдельно (при необходимости):
+.\.venv\Scripts\python.exe -m scripts.seed_billing
+.\.venv\Scripts\python.exe scripts\seed_admin.py
+.\.venv\Scripts\python.exe -m scripts.billing_reconcile
+```
+
+- **Админка:** <http://127.0.0.1:8000/admin/>. Админ создаётся только при `ADMIN_EMAIL` + `ADMIN_PASSWORD` (≥10 символов); без env — предупреждение, входа нет. Пароль/хеш не логируются.
+- **Нет админа / не пускает:** проверить env и лог seed; перезапустить `seed_admin.py`; проверить, что `ADMIN_EMAIL` не пуст и пароль ≥10; войти с теми же кредами. `401` — неверный пароль/токен; `403` — неактивный админ/неверный тип токена. Студенческий JWT в `/admin` не работает — это ожидаемо.
+- **`/admin` 404:** проверить `admin_web_router`/mount, миграцию, что SPA-файлы есть в `backend/admin_web/`; `/admin` должен редиректить на `/admin/`.
+- **Права ролей:** в 1.1 роль хранится в JWT, но детальные проверки по эндпоинтам могут отсутствовать — не считать, что `support` ограничен; см. ADMIN_PANEL §2 / SECURITY §12.3.
+- **`seed_billing` не меняет существующие планы** (правки админки сохраняются); если нужно вернуть дефолты — вручную/через админку, с бэкапом. Цены по умолчанию `null` (placeholder) — это не ошибка.
+- **Демо-подписка:** `BILLING_PROVIDER=mock`; checkout PRO/FAMILY в приложении/через API активирует mock-подписку (без денег). После рестарта/времени — `billing_reconcile`. **Не включать mock в production.**
+- **Сверка подписок:** `python -m scripts.billing_reconcile` (cwd `backend/`), флаги `--no-mock-renew`, `--now ...`; или `POST /admin/billing/reconcile`. Смотреть `billing_events`, `subscriptions`, `payments`, `user_entitlements`.
+
+## 9. Расширение 1.1: диагностика проблем
+
+| Симптом | Причина/решение |
+|---|---|
+| `402 quota_exceeded` у ученика | Лимит тарифа (AI-сообщения/диагностики/попытки). Проверить `GET /billing/subscription` (usage), effective plan, `usage_counters`, дату сброса; апгрейд/ожидание. Это не ошибка сервера |
+| `402 cost_limit_reached` | Исчерпан `ai_cost_per_day_usd` плана (cost guard). Проверить `ai_usage_logs`, план; не отключать глобально; дождаться сброса/апгрейд. Глобальный `AI_DAILY_COST_LIMIT_USD` в коде не подтверждён — см. BILLING |
+| `402 history_expired` / `history_limited=true` | История глубже `history_days` тарифа; это ограничение тарифа, не потеря данных. Проверить план/дату |
+| `403 permission_denied` у родителя | Нет разрешения (`parental_permissions`) или `share_history=false`; проверить связь/разрешения в БД/`family_link_events` |
+| Родитель не видит ребёнка (404) | Связь не `active`/отозвана/чужой id/не подтверждена учеником; проверить `parent_student_links.status`, события. Это ожидаемое сокрытие существования |
+| Ученик не видит запрос родителя | Запрос не создан/не на его email/статус; проверить `pending_student`, уведомления; повторить запрос |
+| Не создаётся тикет/жалоба (409) | Дубликат в окне — в `details` номер существующего; проверить «Мои обращения» |
+| 429 в поддержке | Дневной лимит (feedback 10 / reviews 5 / tickets 10 / AI-reports 5); `Retry-After`; не обходить сменой аккаунта |
+| Вложение не загружается | Тип (PNG/JPEG/WebP/PDF), размер ≤5 МБ, ≤3 на сообщение, права; проверить `UPLOAD_DIR`, volume `uploads`, место на диске, права на каталог |
+| Вложение 404 у владельца | Файл не в `UPLOAD_DIR`/volume потерян/неверный `storage_key`; проверить volume/бэкап; не отдавать файл напрямую |
+| AI-жалоба не видна админу | Проверить `ai_error_reports`, связанный тикет, `ai_quality_events`, фильтры админки |
+| `503 billing_not_configured` | `BILLING_PROVIDER=google_play`, но нет/невалиден service account; для локальной демо — `mock`; Play — 1.2 |
+| Webhook Google Play 401/403 | Неверный/отсутствует `?token=`/`GOOGLE_PLAY_WEBHOOK_SECRET`; секрет не логировать; проверить прокси/URL-кодирование; constant-time |
+| Webhook приходит, но подписка не меняется | Дубликат `provider_event_id` (идемпотентность), неизвестное событие, verify ещё не был; смотреть `billing_events`; `restore`/`reconcile` |
+| Mock-подписка не продлилась | `cancel_at_period_end=true`/`auto_renew=false`/период не истёк; запустить `billing_reconcile`; проверить `--now` |
+| Effective plan не тот | Несколько родителей/связей/подписок: проверить active-связи и статусы; пересчёт по запросу; `user_entitlements` — история, не истина |
+| `needs_review` в верификации | Конфликт reference vs SymPy/правило; открыть админку → «Проверка ответов», проверить задание/правило/эталон, принять решение `POST .../review`; не скрывать конфликт |
+| `verification_conflict`/`evaluator_conflict` в quality events | Разобрать: устаревший эталон/правило, ошибка AI, формат; исправить контент/правило (с аудитом), перепроверить тесты; при необходимости manual review |
+| Неверный ответ помечен «Проверено программно» | Проверить правило/`expected`/`config`/`allowed_forms`, подстановку/ОДЗ; остановить правило (`is_active=false`) до исправления; не отключать проверку молча |
+| Тесты/сид падают на Windows | `pytest` — см. §6 (полный доступ к temp); seed — из `backend/`; проверять `DATABASE_URL`/pgserver; `0002` — на свежей БД |
+
+## 10. Расширение 1.1: бэкап, восстановление, инциденты
+
+1. **Бэкап:** PostgreSQL (`pg_dump`/volume snapshot) + volume `uploads` (вложения) + `.env`/секреты (в защищённом месте, не в git). Qdrant — производный (переиндексация); Redis — эфемерный. Проверять восстановление на копии (1.2 — регулярное учение).
+2. **Восстановление:** поднять Postgres (или pgserver) на восстановленном дампе → `alembic upgrade head` (если нужно) → `seed_content` (идемпотентно) → вернуть `uploads` → запустить backend → проверить `/readyz`, вход, историю/тикеты, подписки. Не запускать `seed` с пустыми env поверх рабочей БД без необходимости.
+3. **Удаление аккаунта:** каскад в БД; проверить, что файлы вложений удалены (в 1.1 — отдельная процедура; иначе остаточные файлы); бэкапы/логи — по retention 1.2.
+4. **Инцидент с секретами:** отозвать DeepSeek-ключ, Play service account, сменить `GOOGLE_PLAY_WEBHOOK_SECRET`, `ADMIN_PASSWORD`, `JWT_SECRET` (инвалидирует сессии), пароли БД/Redis; проверить логи/`git status` на утечку; уведомить по регламенту (1.2).
+5. **Инцидент с AI-ответом/утечкой эталона:** зафиксировать `ai_quality_events`/жалобу, отключить проблемное правило/промпт (версия), проверить затронутые сессии, уведомить lead; не удалять свидетельства.
+6. **Утечка ПДн/вложений:** ограничить доступ, проверить `support_attachments`/логи/экспорты, оценить уведомление субъектов/регулятора (юрист, 1.2).
+7. **Админ-доступ:** при подозрении — деактивировать `admin_users.is_active`, сменить пароль, перевыпустить JWT_SECRET (отзывает все токены, включая пользовательские), проверить `admin_audit_logs`.
+8. **Остановка/перезапуск:** backend stateless; миграции — один раз; `reconcile` — не параллельно в нескольких инстансах (1.2 — воркер/блокировка).

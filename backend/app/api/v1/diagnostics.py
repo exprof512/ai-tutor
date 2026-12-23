@@ -8,6 +8,7 @@ from fastapi import APIRouter, status
 
 from app.api.v1.deps import CurrentUser, DbSession
 from app.api.v1.responses import PROTECTED_RESPONSES
+from app.core.roles import require_student
 from app.schemas.common import ErrorResponse
 from app.schemas.diagnostics import (
     DiagnosticAnswerRequest,
@@ -30,13 +31,20 @@ router = APIRouter(prefix="/diagnostics", tags=["diagnostics"], responses=PROTEC
     "/start",
     response_model=DiagnosticState,
     status_code=status.HTTP_201_CREATED,
-    summary="Начать адаптивную диагностику (10 вопросов, 900 секунд)",
-    responses={409: {"model": ErrorResponse, "description": "profile_required и др."}},
+    summary="Начать или продолжить адаптивную диагностику (до 10 вопросов, 900 секунд)",
+    responses={
+        402: {"model": ErrorResponse, "description": "quota_exceeded (diagnostics_per_month)."},
+        409: {"model": ErrorResponse, "description": "profile_required и др."},
+    },
 )
 async def post_start(
     payload: DiagnosticStartRequest, user: CurrentUser, db: DbSession
 ) -> DiagnosticState:
-    """Активная незавершённая сессия помечается abandoned; создаётся новая."""
+    """Активная сессия того же экзамена возобновляется (без списания квоты);
+    новая сессия списывает квоту ``diagnostics`` (402 при превышении);
+    истёкшие сессии завершаются, после чего создаётся новая."""
+    # Extension v2: диагностика — только для ученика (родитель → 403 role_forbidden).
+    require_student(user)
     return await start_diagnostic(db, user, payload)
 
 
@@ -68,7 +76,10 @@ async def post_answer(
     user: CurrentUser,
     db: DbSession,
 ) -> DiagnosticAnswerResponse:
-    """is_correct до завершения не возвращается; после 10-го ответа — result."""
+    """is_correct/эталон до завершения не возвращаются; early-stop после ≥8
+    ответов при высокой confidence (≥6 навыков, средняя ≥0.78), иначе после
+    10-го ответа — result. В ответе также stop_reason/confidence."""
+    require_student(user)
     return await answer_diagnostic(db, user, session_id, payload)
 
 

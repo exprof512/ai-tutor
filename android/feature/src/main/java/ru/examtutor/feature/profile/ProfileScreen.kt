@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,13 +20,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -81,6 +87,7 @@ import ru.examtutor.feature.components.FullScreenLoading
 import ru.examtutor.feature.components.InfoValueRow
 import ru.examtutor.feature.components.MainScaffold
 import ru.examtutor.feature.components.ScreenHeader
+import ru.examtutor.feature.family.FamilySection
 import ru.examtutor.feature.navigation.MainTab
 import javax.inject.Inject
 
@@ -208,6 +215,10 @@ fun ProfileScreen(
     onAccountDeleted: () -> Unit,
     onEditGoal: (ExamType) -> Unit,
     onChangeExam: () -> Unit,
+    onOpenHistory: () -> Unit = {},
+    onOpenMistakes: () -> Unit = {},
+    onOpenSupport: () -> Unit = {},
+    onOpenBilling: () -> Unit = {},
 ) {
     val vm: ProfileViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -234,6 +245,10 @@ fun ProfileScreen(
                         user = user,
                         onEditGoal = { showNameDialog = false; onEditGoal(user.profile?.examType ?: ExamType.OGE) },
                         onChangeExam = onChangeExam,
+                        onOpenHistory = onOpenHistory,
+                        onOpenMistakes = onOpenMistakes,
+                        onOpenSupport = onOpenSupport,
+                        onOpenBilling = onOpenBilling,
                         onOpenName = { vm.onNameChange(user.displayName); showNameDialog = true },
                         onTheme = vm::setTheme,
                         onLogout = { vm.logout(onLoggedOut) },
@@ -329,6 +344,10 @@ private fun ProfileContent(
     user: User,
     onEditGoal: () -> Unit,
     onChangeExam: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenMistakes: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onOpenBilling: () -> Unit,
     onOpenName: () -> Unit,
     onTheme: (ThemeMode) -> Unit,
     onLogout: () -> Unit,
@@ -405,6 +424,47 @@ private fun ProfileContent(
                     icon = Icons.Rounded.Edit,
                 )
             }
+        }
+
+        item {
+            ExamCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.x4),
+            ) {
+                Text(
+                    text = "ИСТОРИЯ, ПОДДЕРЖКА И ТАРИФЫ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted,
+                )
+                Spacer(Modifier.height(4.dp))
+                ProfileEntryRow(
+                    icon = Icons.Rounded.History,
+                    title = "История занятий",
+                    subtitle = "Диалоги с тьютором, задания и диагностики",
+                    onClick = onOpenHistory,
+                )
+                ProfileEntryRow(
+                    icon = Icons.Rounded.ErrorOutline,
+                    title = "Мои ошибки",
+                    subtitle = "Что стоит повторить и как исправить",
+                    onClick = onOpenMistakes,
+                )
+                ProfileEntryRow(
+                    icon = Icons.Rounded.SupportAgent,
+                    title = "Обратная связь и поддержка",
+                    subtitle = "Обращения, отзывы и идеи",
+                    onClick = onOpenSupport,
+                )
+                ProfileEntryRow(
+                    icon = Icons.Rounded.CreditCard,
+                    title = "Подписка и тарифы",
+                    subtitle = "Лимиты, цены и история платежей",
+                    onClick = onOpenBilling,
+                )
+            }
+        }
+
+        item {
+            FamilySection(modifier = Modifier.padding(horizontal = Space.x4))
         }
 
         item {
@@ -594,4 +654,43 @@ private fun themeIcon(mode: ThemeMode): ImageVector = when (mode) {
     ThemeMode.SYSTEM -> Icons.Rounded.SettingsBrightness
     ThemeMode.LIGHT -> Icons.Rounded.LightMode
     ThemeMode.DARK -> Icons.Rounded.DarkMode
+}
+
+@Composable
+private fun ProfileEntryRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val colors = ExamTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(Radii.md),
+        color = Color.Transparent,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.muted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }

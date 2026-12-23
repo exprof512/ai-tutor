@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -87,6 +87,11 @@ class TutorMessageOut(BaseModel):
     progress: int | None = Field(default=None, ge=0, le=100)
     sources: list[TutorSourceOut] = Field(default_factory=list)
     evaluation: TutorEvaluationOut | None = None
+    # Extension v2: происхождение ответа и независимая проверка (см. VERIFICATION.md).
+    provider: str | None = None
+    model: str | None = None
+    prompt_version: str | None = None
+    verification: dict[str, Any] | None = None
     created_at: datetime
 
 
@@ -103,6 +108,7 @@ class TutorSessionOut(BaseModel):
     progress: int = Field(ge=0, le=100)
     current_step: int = Field(ge=1)
     can_rewind: bool
+    duration_ms: int = 0
     messages: list[TutorMessageOut]
     created_at: datetime
     updated_at: datetime

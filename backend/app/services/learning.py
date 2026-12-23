@@ -59,6 +59,7 @@ class AttemptOutcome:
     normalized_answer: str
     topic_mastery: MasterySnapshot | None
     plan_updated: bool
+    verification: dict[str, Any] | None = None
 
 
 def _day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -280,6 +281,7 @@ async def record_task_attempt(
     error_type: str | None = None,
     score_override: float | None = None,
     created_at: datetime | None = None,
+    hints_used: int = 0,
     commit: bool = False,
 ) -> AttemptOutcome:
     """Проверить ответ и записать попытку со всеми производными.
@@ -339,7 +341,69 @@ async def record_task_attempt(
     db.add(attempt)
     await db.flush()
 
+    # Extension v2: независимая проверка ответа (эталон + SymPy-правила и т.д.).
+    verification_dict: dict[str, Any] | None = None
+    try:
+        from app.services.verification import verify_task_answer
+
+        async with db.begin_nested():
+            verification = await verify_task_answer(
+                db,
+                task,
+                answer,
+                user_id=user.id,
+                attempt_id=attempt.id,
+                tutor_session_id=tutor_session_id,
+            )
+            verification_dict = verification.to_dict()
+    except Exception:  # pragma: no cover - верификация не должна ломать попытку
+        import logging
+
+        logging.getLogger(__name__).warning("verification_failed", exc_info=True)
+    if verification_dict is not None:
+        try:
+            attempt.verification_method = str(verification_dict.get("verification_method") or "")[:32] or None
+            attempt.verification_confidence = float(verification_dict.get("confidence") or 0.0)
+            # Если эталонный чекер отклонил допустимую форму, а SymPy-правило
+            # независимо подтвердило ответ — программный вердикт имеет приоритет.
+            if verification_dict.get("verification_method") == "programmatic":
+                override = bool(verification_dict.get("is_correct"))
+                if override != is_correct:
+                    is_correct = override
+                    attempt.is_correct = override
+                    final_score = 1.0 if override else 0.0
+                    attempt.score = final_score
+                    final_error_type = None if override else (final_error_type or "unknown")
+                    attempt.error_type = final_error_type
+                    if override:
+                        final_feedback = "Ответ подтверждён программной проверкой SymPy."
+                        attempt.feedback = final_feedback
+        except Exception:  # noqa: BLE001
+            pass
+
     snapshot = await recompute_topic_mastery(db, user.id, task.topic_id)
+    # Extension v2: тонкий слой skill_mastery + калибровки (не роняет основную попытку).
+    try:
+        from app.services.diagnostic.estimator import record_skill_evidence
+
+        async with db.begin_nested():
+            await record_skill_evidence(
+                db,
+                user.id,
+                task.id,
+                is_correct=is_correct,
+                score=final_score,
+                source="tutor" if source == "tutor" else "attempt",
+                response_time_ms=response_time_ms,
+                hints_used=max(0, int(hints_used or 0)),
+                ability_estimate=None,
+                now=now,
+            )
+    except Exception:  # pragma: no cover - навыки не должны ломать запись попытки
+        import logging
+
+        logging.getLogger(__name__).warning("skill_evidence_failed", exc_info=True)
+
     await recompute_user_mistakes(db, user.id, task.id)
     await recompute_daily_progress(db, user.id, _utc_day(now))
 
@@ -368,6 +432,7 @@ async def record_task_attempt(
         normalized_answer=check.normalized_answer,
         topic_mastery=snapshot,
         plan_updated=plan_updated,
+        verification=verification_dict,
     )
 
 

@@ -57,6 +57,7 @@ class AppViewModel @Inject constructor(
                 is AppResult.Success -> {
                     val user = result.data
                     _startup.value = when {
+                        user.isParent -> SplashTarget.PARENT_HOME
                         user.profile?.onboardingCompleted == true -> SplashTarget.HOME
                         seenOnboarding -> SplashTarget.EXAM_SELECT
                         else -> SplashTarget.ONBOARDING
@@ -77,5 +78,9 @@ class AppViewModel @Inject constructor(
 
     /** Where to go after successful login/registration. */
     fun targetAfterAuth(user: User): SplashTarget =
-        if (user.profile?.onboardingCompleted == true) SplashTarget.HOME else SplashTarget.EXAM_SELECT
+        when {
+            user.isParent -> SplashTarget.PARENT_HOME
+            user.profile?.onboardingCompleted == true -> SplashTarget.HOME
+            else -> SplashTarget.EXAM_SELECT
+        }
 }

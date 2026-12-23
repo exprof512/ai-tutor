@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas.users import UserMe
@@ -30,6 +32,10 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     display_name: str = Field(min_length=2, max_length=60)
+    # Extension v2: публичная регистрация — только ученик или родитель.
+    # Администраторы живут в отдельной таблице admin_users; роль admin здесь
+    # запрещена (Literal → 422 validation_error).
+    role: Literal["student", "parent"] = "student"
 
     @field_validator("email", mode="before")
     @classmethod

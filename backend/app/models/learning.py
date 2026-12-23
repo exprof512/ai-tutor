@@ -43,6 +43,12 @@ class TaskAttempt(Base, TimestampMixin):
             "response_time_ms IS NULL OR (response_time_ms >= 0 AND response_time_ms <= 3600000)",
             name="response_time_range",
         ),
+        CheckConstraint(
+            "verification_confidence IS NULL OR "
+            "(verification_confidence >= 0 AND verification_confidence <= 1)",
+            name="verification_confidence_range",
+        ),
+        CheckConstraint("duration_ms IS NULL OR duration_ms >= 0", name="duration_ms_non_negative"),
         Index("ix_task_attempts_user_created", "user_id", "created_at"),
         Index("ix_task_attempts_user_reverted", "user_id", "reverted_at"),
         Index("ix_task_attempts_task_id", "task_id"),
@@ -73,6 +79,9 @@ class TaskAttempt(Base, TimestampMixin):
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="standalone")
     feedback: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reverted_at: Mapped[Optional[datetime]] = mapped_column(TZDateTime, nullable=True)
+    verification_method: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    verification_confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     task: Mapped["Task"] = relationship(lazy="selectin")  # type: ignore[name-defined]  # noqa: F821
 

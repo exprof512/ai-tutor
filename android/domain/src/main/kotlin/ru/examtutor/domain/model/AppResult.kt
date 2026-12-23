@@ -50,6 +50,7 @@ sealed interface AppError {
         val serverMessage: String? = null,
         val details: List<FieldIssue> = emptyList(),
         val retryAfterSeconds: Int? = null,
+        val quota: QuotaInfo? = null,
     ) : AppError {
         // Prefer our curated Russian copy for well-known codes; fall back to the server's
         // message for codes this client does not know yet.
@@ -119,6 +120,25 @@ object ErrorMessages {
         "ai_unavailable" -> "AI-тьютор временно недоступен. Попробуй ещё раз через минуту."
         "ai_invalid_response" -> "Тьютор не смог сформировать ответ. Попробуй повторить или переформулировать."
         "internal_error" -> "На сервере произошла ошибка. Попробуй ещё раз чуть позже."
+        "quota_exceeded" -> "Лимит на текущем тарифе исчерпан. Обнови подписку, чтобы продолжить."
+        "cost_limit_reached" -> "Достигнут дневной лимит расходов на AI. Попробуй завтра или выбери тариф выше."
+        "upgrade_required", "history_expired" -> "Эта возможность недоступна на текущем тарифе. Открой подписку, чтобы получить больше."
+        "subscription_exists" -> "У тебя уже есть активная подписка. Сначала отмени текущую, затем оформи новую."
+        "billing_not_configured" -> "Покупки Google Play пока не настроены на сервере. Для локальной проверки используй mock-оплату."
+        "permission_denied" -> "Доступ к этим данным закрыт. Возможно, ученик ограничил историю или права."
+        "already_reported" -> "Ты уже сообщал об этой ошибке. Мы разберёмся и ответим в обращениях."
+        "duplicate_ticket" -> "Такое обращение уже создано недавно. Проверь «Мои обращения»."
+        "ticket_closed" -> "Обращение закрыто. Создай новое, если вопрос остался."
+        "file_too_large" -> "Файл слишком большой. Максимум 5 МБ."
+        "unsupported_file_type" -> "Этот формат файла не поддерживается. Прикрепи PNG, JPEG, WebP или PDF."
+        "ticket_not_found" -> "Обращение не найдено. Возможно, оно было удалено."
+        "review_not_found" -> "Отзыв не найден. Возможно, он уже удалён."
+        "link_not_found", "family_link_not_found" -> "Заявка или привязка не найдена. Обнови список."
+        "link_exists", "already_linked" -> "Заявка уже отправлена или привязка уже активна."
+        "cannot_link_self" -> "Нельзя отправить заявку самому себе."
+        "student_not_found" -> "Ученик с таким email не найден. Проверь адрес."
+        "not_a_student" -> "Этот аккаунт не является учеником."
+        "report_unavailable" -> "Отчёт пока недоступен: нужно больше данных."
         else -> null
     }
 

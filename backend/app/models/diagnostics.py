@@ -32,6 +32,13 @@ class DiagnosticSession(Base, TimestampMixin):
         CheckConstraint("answered_count >= 0", name="answered_count_non_negative"),
         CheckConstraint("correct_count >= 0", name="correct_count_non_negative"),
         CheckConstraint("time_limit_seconds >= 1", name="time_limit_positive"),
+        CheckConstraint(
+            "stop_reason IS NULL OR stop_reason IN ('max_questions', 'time_limit', 'confidence')",
+            name="stop_reason_valid",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0 AND confidence <= 1)", name="confidence_range"
+        ),
         Index("ix_diagnostic_sessions_user_status", "user_id", "status"),
         Index("ix_diagnostic_sessions_user_created", "user_id", "created_at"),
         Index("ix_diagnostic_sessions_expires_at", "expires_at"),
@@ -58,6 +65,8 @@ class DiagnosticSession(Base, TimestampMixin):
     ability_estimate: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     readiness_percent: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONVariant, nullable=True)
+    stop_reason: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
 
 class DiagnosticAnswer(Base):

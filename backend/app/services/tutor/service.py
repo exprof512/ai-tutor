@@ -121,6 +121,36 @@ def _check_to_dict(check: Any, ctx: TaskContext) -> dict[str, Any]:
     }
 
 
+async def _record_tutor_quality_event(
+    db: AsyncSession,
+    event_type: str,
+    *,
+    user_id: Any = None,
+    tutor_session_id: Any = None,
+    task_id: Any = None,
+    meta: Any = None,
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Extension v2: best-effort запись события качества (не роняет тьютора)."""
+    try:
+        from app.services.verification.quality import record_quality_event
+
+        await record_quality_event(
+            db,
+            event_type,
+            "medium" if event_type == "evaluator_conflict" else "high",
+            user_id=user_id,
+            tutor_session_id=tutor_session_id,
+            task_id=task_id,
+            provider=getattr(meta, "provider", None) if meta is not None else None,
+            model=getattr(meta, "model", None) if meta is not None else None,
+            prompt_version=getattr(meta, "prompt_version", None) if meta is not None else None,
+            details=details,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("tutor_quality_event_failed", exc_info=True)
+
+
 class TutorService:
     """Бизнес-логика тьютора. Один экземпляр на запрос (сессия БД на запрос)."""
 
@@ -376,6 +406,19 @@ class TutorService:
             task_attempt_id=None,
             created_at=now,
         )
+        self._apply_ai_meta(message, completion.meta)
+        try:
+            from app.services.verification import ai_message_verification
+
+            message.verification = ai_message_verification(
+                explanation=turn.message,
+                provider=getattr(completion.meta, "provider", None),
+                model=getattr(completion.meta, "model", None),
+                warnings=["Приветствие AI не проверяет ответ ученика; это педагогический вопрос."],
+            ).to_dict()
+        except Exception:  # noqa: BLE001
+            logger.warning("tutor_welcome_verification_failed", exc_info=True)
+        session.last_activity_at = now
         try:
             self.db.add(session)
             self.db.add(message)
@@ -443,6 +486,11 @@ class TutorService:
         ctx = self._context(task)
         messages = self._ordered_messages(session)
         state = state_from_session(session)
+        # Extension v2: длительность занятия и активность для истории/родителей.
+        session.duration_ms = int(session.duration_ms or 0) + max(
+            0, int(payload.response_time_ms or 0)
+        )
+        session.last_activity_at = _utcnow()
 
         if payload.action == "hint":
             return await self._handle_hint(user, session, task, ctx, state, messages)
@@ -530,6 +578,25 @@ class TutorService:
             task_attempt_id=None,
             created_at=now + timedelta(milliseconds=1),
         )
+        # Подсказка из проверенной лестницы контента (не сгенерирована моделью).
+        # Если hint is None — это общий шаблон, а не проверенный контент: не выдаём
+        # ему статус «подтверждено учебным источником».
+        if hint is not None:
+            assistant.provider = "content"
+            assistant.model = "authored-hint"
+            assistant.prompt_version = "curated-content-v1"
+            assistant.response_time_ms = 0
+            try:
+                from app.services.verification import curated_message_verification
+
+                assistant.verification = curated_message_verification(
+                    kind="hint",
+                    explanation=message,
+                    sources=[],
+                    warnings=["Подсказка из проверенной лестницы; полное решение намеренно не раскрыто."],
+                ).to_dict()
+            except Exception:  # noqa: BLE001
+                logger.warning("tutor_hint_verification_failed", exc_info=True)
         return await self._persist_turn(session, new_state, user_msg, assistant)
 
     # ------------------------------------------------------------- explain
@@ -558,6 +625,7 @@ class TutorService:
         history_block = self._history_block(messages)
         rag_block, sources = await self._retrieve_rag(task, extra="объяснение темы")
 
+        explain_meta = None
         try:
             completion = await self.explainer_agent.explain(
                 task=ctx,
@@ -569,6 +637,7 @@ class TutorService:
                 tutor_session_id=session.id,
             )
             response = completion.data
+            explain_meta = completion.meta
         except AIError as exc:
             # Объяснение концепции есть в проверенном контенте — деградируем
             # безопасно, а не роняем сессию (usage-ошибка уже залогирована).
@@ -585,6 +654,7 @@ class TutorService:
         if leaked or not (response.explanation or "").strip():
             logger.warning("Explainer: answer leak/empty; using verified concept fallback")
             response = fallback_explainer(ctx, next_hint=hint_for_prompt, mode=session.mode)
+            explain_meta = None
 
         new_state = TutorState(**state.as_dict())
         new_state.hints_used = state.hints_used + 1
@@ -623,6 +693,30 @@ class TutorService:
             task_attempt_id=None,
             created_at=now + timedelta(milliseconds=1),
         )
+        self._apply_ai_meta(assistant, explain_meta)
+        try:
+            from app.services.verification import (
+                ai_message_verification,
+                curated_message_verification,
+            )
+
+            if explain_meta is not None:
+                assistant.verification = ai_message_verification(
+                    explanation=response.explanation,
+                    provider=getattr(explain_meta, "provider", None),
+                    model=getattr(explain_meta, "model", None),
+                    warnings=[
+                        "Объяснение сгенерировано AI; проверен только его контекст, не каждое утверждение."
+                    ],
+                ).to_dict()
+            else:
+                assistant.verification = curated_message_verification(
+                    kind="explanation",
+                    explanation=response.explanation,
+                    warnings=["Объяснение из проверенного авторского контента задания."],
+                ).to_dict()
+        except Exception:  # noqa: BLE001
+            logger.warning("tutor_explain_verification_failed", exc_info=True)
         return await self._persist_turn(session, new_state, user_msg, assistant)
 
     # -------------------------------------------------------------- answer
@@ -668,6 +762,20 @@ class TutorService:
 
         # Финальный guard: детерминированный чекер авторитетен.
         if det_correct and not evaluation.is_correct:
+            await _record_tutor_quality_event(
+                self.db,
+                "evaluator_conflict",
+                user_id=user.id,
+                tutor_session_id=session.id,
+                task_id=task.id,
+                meta=eval_completion.meta,
+                details={
+                    "kind": "ai_rejected_correct_answer",
+                    "deterministic_is_correct": True,
+                    "ai_is_correct": False,
+                    "student_answer": content[:300],
+                },
+            )
             evaluation = EvaluatorResult(
                 is_correct=True,
                 score=1.0,
@@ -679,6 +787,20 @@ class TutorService:
             )
         elif not det_correct and evaluation.is_correct:
             logger.warning("Evaluator guard: AI marked non-canonical answer correct; overridden")
+            await _record_tutor_quality_event(
+                self.db,
+                "evaluator_conflict",
+                user_id=user.id,
+                tutor_session_id=session.id,
+                task_id=task.id,
+                meta=eval_completion.meta,
+                details={
+                    "kind": "ai_accepted_wrong_answer",
+                    "deterministic_is_correct": False,
+                    "ai_is_correct": True,
+                    "student_answer": content[:300],
+                },
+            )
             evaluation = EvaluatorResult(
                 is_correct=False,
                 score=0.25,
@@ -841,6 +963,7 @@ class TutorService:
                 "tutor_session_id": session.id,
                 "feedback": evaluation.feedback,
                 "error_type": (evaluation.error_type if not evaluation.is_correct else None),
+                "hints_used": state.hints_used,
                 "commit": False,
             }
             if self._record_supports_score_override and not evaluation.is_correct:
@@ -892,6 +1015,10 @@ class TutorService:
             task_attempt_id=attempt_id,
             created_at=now + timedelta(milliseconds=1),
         )
+        self._apply_ai_meta(assistant, completion.meta)
+        user_msg.response_time_ms = payload.response_time_ms
+        if outcome.verification is not None:
+            assistant.verification = outcome.verification
         return await self._persist_turn(session, new_state, user_msg, assistant)
 
     # ================================================================ rewind
@@ -969,6 +1096,28 @@ class TutorService:
         fresh = await self._reload(session.id)
         return self._to_out(fresh)
 
+    @staticmethod
+    def _apply_ai_meta(message: "TutorMessage", meta: Any) -> None:
+        """Extension v2: сохранить версию модели/промпта и usage для истории."""
+        if meta is None or message is None:
+            return
+        try:
+            from decimal import Decimal
+
+            message.provider = str(getattr(meta, "provider", "") or "")[:32] or None
+            message.model = str(getattr(meta, "model", "") or "")[:64] or None
+            message.prompt_version = str(getattr(meta, "prompt_version", "") or "")[:32] or None
+            usage = getattr(meta, "usage", None)
+            message.prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else None
+            message.completion_tokens = (
+                int(getattr(usage, "completion_tokens", 0) or 0) if usage else None
+            )
+            cost = getattr(meta, "estimated_cost_usd", None)
+            message.cost_usd = Decimal(str(cost)) if cost is not None else None
+            message.response_time_ms = int(getattr(meta, "latency_ms", 0) or 0)
+        except Exception:  # noqa: BLE001 - метаданные не должны ломать ответ тьютора
+            logger.warning("tutor_meta_attach_failed", exc_info=True)
+
     # ============================================================= persistence
     async def _persist_turn(
         self,
@@ -978,10 +1127,50 @@ class TutorService:
         assistant: TutorMessage,
     ) -> TutorSessionOut:
         try:
+            previous_status = session.status
             apply_state_to_session(session, new_state)
             session.updated_at = assistant.created_at
+            session.last_activity_at = assistant.created_at
             self.db.add(user_msg)
             self.db.add(assistant)
+            await self.db.flush()
+            if assistant.verification and assistant.task_attempt_id is not None:
+                try:
+                    from app.services.verification import get_verification_engine
+
+                    await get_verification_engine().link_result_to_tutor_message(
+                        self.db,
+                        tutor_message_id=assistant.id,
+                        attempt_id=assistant.task_attempt_id,
+                        tutor_session_id=assistant.session_id,
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning("tutor_verification_link_failed", exc_info=True)
+            # Extension v2: уведомить связанных родителей о завершении занятия.
+            if previous_status == "active" and new_state.status in ("solved", "solution_shown"):
+                try:
+                    from app.services.notifications import notify_parents_of_child
+
+                    if new_state.status == "solved":
+                        title = "Ребёнок решил задачу"
+                        body = "Задание решено самостоятельно; результат и диалог доступны в истории."
+                    else:
+                        title = "Ребёнок посмотрел разбор"
+                        body = "Попытки исчерпаны — открыт пошаговый разбор; результат доступен в истории."
+                    await notify_parents_of_child(
+                        self.db,
+                        session.user_id,
+                        "tutor_solved",
+                        title,
+                        body,
+                        {
+                            "tutor_session_id": str(session.id),
+                            "task_id": str(session.task_id),
+                            "status": new_state.status,
+                        },
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning("tutor_parent_notify_failed", exc_info=True)
             await self.db.commit()
         except Exception:
             await self.db.rollback()
@@ -1039,6 +1228,10 @@ class TutorService:
             progress=m.progress,
             sources=sources,
             evaluation=evaluation,
+            provider=m.provider,
+            model=m.model,
+            prompt_version=m.prompt_version,
+            verification=m.verification if isinstance(m.verification, dict) else None,
             created_at=m.created_at,
         )
 
@@ -1057,6 +1250,7 @@ class TutorService:
             progress=session.progress,
             current_step=session.current_step,
             can_rewind=can_rewind(messages),
+            duration_ms=int(session.duration_ms or 0),
             messages=[self._serialize_message(m) for m in messages],
             created_at=session.created_at,
             updated_at=session.updated_at,

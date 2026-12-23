@@ -1,0 +1,564 @@
+{
+  "version": "1.0",
+  "subject_code": "math",
+  "description": "Граф навыков ExamTutor (математика): 6 доменов, 15 навыков ОГЭ (включая квадратные уравнения oge-quadratic-roots) и 16 навыков ЕГЭ. Один первичный навык на задание; вторичные связи (is_primary=false, weight<1) усиливают уже оценённые базовые навыки. Зависимости заданы явно; prerequisite_code должен существовать.",
+  "domains": [
+    {"code": "domain_arithmetic", "title": "Арифметика и вычисления", "description": "Действия с числами, дробями, степенями, корнями и выражениями.", "order_index": 1},
+    {"code": "domain_algebra", "title": "Алгебра", "description": "Уравнения, неравенства, преобразования выражений и параметр.", "order_index": 2},
+    {"code": "domain_geometry", "title": "Геометрия", "description": "Планиметрия и стереометрия: фигуры, углы, площади и объёмы.", "order_index": 3},
+    {"code": "domain_functions", "title": "Функции и графики", "description": "Графики функций, последовательности, производная и исследование функций.", "order_index": 4},
+    {"code": "domain_probability", "title": "Вероятность и статистика", "description": "Классическая и условная вероятность, средние и статистические характеристики.", "order_index": 5},
+    {"code": "domain_applied", "title": "Прикладные задачи", "description": "Практико-ориентированные, текстовые и экономические задачи.", "order_index": 6}
+  ],
+  "skills": [
+    {
+      "code": "oge_practice_tariff",
+      "title": "Тарифный план: расчёт стоимости услуг",
+      "description": "Сравнение включённого в тариф пакета с фактическим расходом, расчёт доплаты за превышение и итоговой стоимости.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_practice",
+      "domain_code": "domain_applied",
+      "difficulty": 2,
+      "order_index": 10,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_practice_tires",
+      "title": "Шины: маркировка, диаметр и процентное изменение",
+      "description": "Расчёт диаметра колеса по маркировке шины и нахождение процентного изменения диаметра при замене.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_practice",
+      "domain_code": "domain_applied",
+      "difficulty": 3,
+      "order_index": 20,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_numbers_fractions",
+      "title": "Дроби и десятичные числа: значение выражения",
+      "description": "Вычитание обыкновенных дробей, перевод в десятичную запись и умножение на десятичное число.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_numbers",
+      "domain_code": "domain_arithmetic",
+      "difficulty": 1,
+      "order_index": 30,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_numbers_coordinate_line",
+      "title": "Координатная прямая: сравнение чисел и оценка корней",
+      "description": "Оценка положения иррационального числа (квадратного корня) между двумя соседними целыми на координатной прямой.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_numbers",
+      "domain_code": "domain_arithmetic",
+      "difficulty": 2,
+      "order_index": 40,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_algebra_linear_equations",
+      "title": "Линейные уравнения и уравнения с дробями",
+      "description": "Решение линейных уравнений, в том числе с дробными коэффициентами: приведение к общему знаменателю и перенос слагаемых.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_algebra",
+      "domain_code": "domain_algebra",
+      "difficulty": 2,
+      "order_index": 50,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_algebra_word_equations",
+      "title": "Текстовые задачи, сводящиеся к уравнениям (совместная работа)",
+      "description": "Составление уравнения по условию задачи о совместной работе, решение дробно-рационального уравнения и отбор корня по смыслу.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_algebra",
+      "domain_code": "domain_algebra",
+      "difficulty": 3,
+      "order_index": 60,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_inequalities_linear",
+      "title": "Линейные неравенства и системы неравенств",
+      "description": "Решение линейных неравенств, объединение условий в систему и выбор промежутка на координатной прямой.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_inequalities",
+      "domain_code": "domain_algebra",
+      "difficulty": 2,
+      "order_index": 70,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_inequalities_quadratic",
+      "title": "Квадратные неравенства: метод интервалов",
+      "description": "Нахождение корней квадратного трёхчлена, расстановка знаков на интервалах и отбор целых решений неравенства.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_inequalities",
+      "domain_code": "domain_algebra",
+      "difficulty": 3,
+      "order_index": 80,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_functions_graphs",
+      "title": "Графики функций: соответствие формуле",
+      "description": "Распознавание линейной функции, параболы и гиперболы по графику и установление соответствия между графиками и формулами.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_functions",
+      "domain_code": "domain_functions",
+      "difficulty": 2,
+      "order_index": 90,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_functions_progressions",
+      "title": "Геометрическая прогрессия: радиоактивный распад",
+      "description": "Моделирование уменьшения величины в несколько раз за равные промежутки времени и вычисление члена геометрической прогрессии.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_functions",
+      "domain_code": "domain_functions",
+      "difficulty": 2,
+      "order_index": 100,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_probability_basic",
+      "title": "Классическая вероятность: благоприятные исходы",
+      "description": "Подсчёт числа благоприятных и всех исходов, вероятность события и сумму вероятностей несовместных событий.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_probability",
+      "domain_code": "domain_probability",
+      "difficulty": 2,
+      "order_index": 110,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_probability_statistics",
+      "title": "Среднее арифметическое и статистика",
+      "description": "Вычисление среднего значения по таблице частот: сумма произведений отметок на частоты, делённая на общее число наблюдений.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_probability",
+      "domain_code": "domain_probability",
+      "difficulty": 2,
+      "order_index": 120,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_geometry_triangle",
+      "title": "Треугольники: площадь, высота и теорема Пифагора",
+      "description": "Нахождение высоты равнобедренного треугольника по теореме Пифагора и вычисление его площади через основание и высоту.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_geometry",
+      "domain_code": "domain_geometry",
+      "difficulty": 2,
+      "order_index": 130,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_geometry_trapezoid",
+      "title": "Трапеция и вписанная окружность: свойства и площадь",
+      "description": "Свойства описанной около окружности равнобедренной трапеции, теорема Пифагора для боковой стороны и вычисление площади трапеции.",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_geometry",
+      "domain_code": "domain_geometry",
+      "difficulty": 4,
+      "order_index": 140,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "oge_quadratic_roots_tasks",
+      "title": "Квадратные уравнения: нахождение корней",
+      "description": "Решение квадратного уравнения (в том числе по теореме Виета или через дискриминант) и запись корней в формате «a;b».",
+      "exam_type": "oge",
+      "exam_scope": "oge",
+      "is_primary": true,
+      "topic_code": "oge_algebra",
+      "domain_code": "domain_algebra",
+      "difficulty": 2,
+      "order_index": 150,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_planimetry_quadrilateral",
+      "title": "Планиметрия: четырёхугольник и вписанная окружность",
+      "description": "Свойство описанного четырёхугольника: суммы противоположных сторон равны; использование периметра для нахождения стороны.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_planimetry",
+      "domain_code": "domain_geometry",
+      "difficulty": 2,
+      "order_index": 200,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_stereometry_prism",
+      "title": "Стереометрия: прямоугольный параллелепипед и объём многогранника",
+      "description": "Выделение пирамиды (тетраэдра) внутри прямоугольного параллелепипеда и вычисление её объёма через произведение измерений.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_stereometry",
+      "domain_code": "domain_geometry",
+      "difficulty": 2,
+      "order_index": 210,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_probability_basic",
+      "title": "Вероятность: противоположные события и разность вероятностей",
+      "description": "Использование свойств вероятности и несовместных событий: P(A) = 1 − P(не A), вычитание вероятностей вложенных событий.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_probability",
+      "domain_code": "domain_probability",
+      "difficulty": 2,
+      "order_index": 220,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_probability_conditional",
+      "title": "Вероятность: формула полной вероятности",
+      "description": "Разбиение события на несовместные гипотезы и вычисление вероятности по формуле полной вероятности (брак и контроль качества).",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_probability",
+      "domain_code": "domain_probability",
+      "difficulty": 3,
+      "order_index": 230,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_equations_log",
+      "title": "Логарифмические уравнения",
+      "description": "Решение простейшего логарифмического уравнения по определению логарифма и проверка области допустимых значений.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_equations",
+      "domain_code": "domain_algebra",
+      "difficulty": 1,
+      "order_index": 240,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_equations_log_inequality",
+      "title": "Логарифмические неравенства и отбор целых решений",
+      "description": "Переход к равносильному неравенству с учётом ОДЗ, решение логарифмического неравенства и суммирование целых решений.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_equations",
+      "domain_code": "domain_algebra",
+      "difficulty": 4,
+      "order_index": 250,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_numbers_expression",
+      "title": "Тригонометрические выражения: приведение и двойной угол",
+      "description": "Упрощение тригонометрического выражения с помощью формул приведения, двойного угла и основного тригонометрического тождества.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_numbers",
+      "domain_code": "domain_arithmetic",
+      "difficulty": 2,
+      "order_index": 260,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_numbers_divisibility",
+      "title": "Числа и вычисления: делимость, остатки, НОК",
+      "description": "Нахождение натурального числа по заданным остаткам от деления через сравнение остатков и наименьшее общее кратное.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_numbers",
+      "domain_code": "domain_arithmetic",
+      "difficulty": 4,
+      "order_index": 270,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_applied_motion",
+      "title": "Текстовые задачи на движение: скорость, время, путь",
+      "description": "Составление дробно-рационального уравнения по условию задачи о движении двух участников и отбор корня по смыслу.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_applied",
+      "domain_code": "domain_applied",
+      "difficulty": 3,
+      "order_index": 280,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_functions_tangent",
+      "title": "Производная: геометрический смысл и касательная",
+      "description": "Нахождение углового коэффициента касательной по двум точкам и его связь со значением производной в точке касания.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_functions",
+      "domain_code": "domain_functions",
+      "difficulty": 2,
+      "order_index": 290,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_functions_extrema",
+      "title": "Производная: точки экстремума и исследование функции",
+      "description": "Нахождение производной произведения, приравнивание её к нулю и определение точки максимума по знакам производной.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_functions",
+      "domain_code": "domain_functions",
+      "difficulty": 3,
+      "order_index": 300,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_stereometry_pyramid",
+      "title": "Стереометрия: правильная пирамида, угол и объём",
+      "description": "Построение линейного угла между боковой гранью и основанием, нахождение высоты пирамиды и вычисление её объёма.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_stereometry",
+      "domain_code": "domain_geometry",
+      "difficulty": 3,
+      "order_index": 310,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_planimetry_triangle",
+      "title": "Планиметрия: равнобедренный треугольник и описанная окружность",
+      "description": "Нахождение стороны и площади равнобедренного треугольника, применение формулы радиуса описанной окружности R = abc/(4S).",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_planimetry",
+      "domain_code": "domain_geometry",
+      "difficulty": 4,
+      "order_index": 320,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_applied_credit",
+      "title": "Экономическая задача: кредит, платежи и процентная ставка",
+      "description": "Моделирование схемы погашения кредита равными долями, составление уравнения по общей сумме выплат и нахождение процентной ставки.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_applied",
+      "domain_code": "domain_applied",
+      "difficulty": 4,
+      "order_index": 330,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_parameters_graph",
+      "title": "Параметр: графический анализ уравнения с модулем",
+      "description": "Анализ числа решений уравнения |f(x)| = a по графику: вершина параболы, ось симметрии и критические значения параметра.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_parameters",
+      "domain_code": "domain_algebra",
+      "difficulty": 3,
+      "order_index": 340,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    },
+    {
+      "code": "ege_parameters_cubic",
+      "title": "Параметр: исследование кубического уравнения и числа корней",
+      "description": "Исследование функции с помощью производной, определение экстремумов и нахождение значений параметра, при которых уравнение имеет ровно два корня.",
+      "exam_type": "ege",
+      "exam_scope": "ege",
+      "is_primary": true,
+      "topic_code": "ege_parameters",
+      "domain_code": "domain_algebra",
+      "difficulty": 5,
+      "order_index": 350,
+      "mastery_criteria": {"strong": 0.75, "weak": 0.45, "min_attempts": 2}
+    }
+  ],
+  "dependencies": [
+    {"skill_code": "oge_practice_tariff", "prerequisite_code": "oge_numbers_fractions", "strength": "required"},
+    {"skill_code": "oge_practice_tires", "prerequisite_code": "oge_numbers_fractions", "strength": "required"},
+    {"skill_code": "oge_practice_tires", "prerequisite_code": "oge_practice_tariff", "strength": "recommended"},
+    {"skill_code": "oge_algebra_linear_equations", "prerequisite_code": "oge_numbers_fractions", "strength": "required"},
+    {"skill_code": "oge_algebra_word_equations", "prerequisite_code": "oge_algebra_linear_equations", "strength": "required"},
+    {"skill_code": "oge_algebra_word_equations", "prerequisite_code": "oge_quadratic_roots_tasks", "strength": "recommended"},
+    {"skill_code": "oge_inequalities_linear", "prerequisite_code": "oge_algebra_linear_equations", "strength": "required"},
+    {"skill_code": "oge_inequalities_quadratic", "prerequisite_code": "oge_inequalities_linear", "strength": "required"},
+    {"skill_code": "oge_inequalities_quadratic", "prerequisite_code": "oge_quadratic_roots_tasks", "strength": "required"},
+    {"skill_code": "oge_functions_graphs", "prerequisite_code": "oge_numbers_coordinate_line", "strength": "required"},
+    {"skill_code": "oge_functions_graphs", "prerequisite_code": "oge_algebra_linear_equations", "strength": "recommended"},
+    {"skill_code": "oge_functions_progressions", "prerequisite_code": "oge_numbers_fractions", "strength": "required"},
+    {"skill_code": "oge_functions_progressions", "prerequisite_code": "oge_functions_graphs", "strength": "recommended"},
+    {"skill_code": "oge_probability_basic", "prerequisite_code": "oge_numbers_fractions", "strength": "required"},
+    {"skill_code": "oge_probability_statistics", "prerequisite_code": "oge_numbers_fractions", "strength": "required"},
+    {"skill_code": "oge_probability_statistics", "prerequisite_code": "oge_probability_basic", "strength": "recommended"},
+    {"skill_code": "oge_geometry_trapezoid", "prerequisite_code": "oge_geometry_triangle", "strength": "required"},
+    {"skill_code": "oge_geometry_trapezoid", "prerequisite_code": "oge_algebra_linear_equations", "strength": "recommended"},
+    {"skill_code": "oge_quadratic_roots_tasks", "prerequisite_code": "oge_algebra_linear_equations", "strength": "required"},
+
+    {"skill_code": "ege_probability_conditional", "prerequisite_code": "ege_probability_basic", "strength": "required"},
+    {"skill_code": "ege_equations_log_inequality", "prerequisite_code": "ege_equations_log", "strength": "required"},
+    {"skill_code": "ege_functions_extrema", "prerequisite_code": "ege_functions_tangent", "strength": "required"},
+    {"skill_code": "ege_stereometry_pyramid", "prerequisite_code": "ege_stereometry_prism", "strength": "required"},
+    {"skill_code": "ege_planimetry_triangle", "prerequisite_code": "ege_planimetry_quadrilateral", "strength": "required"},
+    {"skill_code": "ege_applied_credit", "prerequisite_code": "ege_applied_motion", "strength": "required"},
+    {"skill_code": "ege_parameters_graph", "prerequisite_code": "ege_functions_tangent", "strength": "required"},
+    {"skill_code": "ege_parameters_cubic", "prerequisite_code": "ege_parameters_graph", "strength": "required"},
+    {"skill_code": "ege_parameters_cubic", "prerequisite_code": "ege_functions_extrema", "strength": "required"}
+  ],
+  "task_skill_links": {
+    "oge-practice-01": [
+      {"skill_code": "oge_practice_tariff", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_fractions", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-practice-02": [
+      {"skill_code": "oge_practice_tires", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_fractions", "weight": 0.5, "is_primary": false}
+    ],
+    "oge-numbers-01": [
+      {"skill_code": "oge_numbers_fractions", "weight": 1.0, "is_primary": true}
+    ],
+    "oge-numbers-02": [
+      {"skill_code": "oge_numbers_coordinate_line", "weight": 1.0, "is_primary": true}
+    ],
+    "oge-algebra-01": [
+      {"skill_code": "oge_algebra_linear_equations", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_fractions", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-algebra-02": [
+      {"skill_code": "oge_algebra_word_equations", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_algebra_linear_equations", "weight": 0.5, "is_primary": false}
+    ],
+    "oge-inequalities-01": [
+      {"skill_code": "oge_inequalities_linear", "weight": 1.0, "is_primary": true}
+    ],
+    "oge-inequalities-02": [
+      {"skill_code": "oge_inequalities_quadratic", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_quadratic_roots_tasks", "weight": 0.5, "is_primary": false},
+      {"skill_code": "oge_inequalities_linear", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-functions-01": [
+      {"skill_code": "oge_functions_graphs", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_coordinate_line", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-functions-02": [
+      {"skill_code": "oge_functions_progressions", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_fractions", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-probability-01": [
+      {"skill_code": "oge_probability_basic", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_fractions", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-probability-02": [
+      {"skill_code": "oge_probability_statistics", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_numbers_fractions", "weight": 0.4, "is_primary": false}
+    ],
+    "oge-geometry-01": [
+      {"skill_code": "oge_geometry_triangle", "weight": 1.0, "is_primary": true}
+    ],
+    "oge-geometry-02": [
+      {"skill_code": "oge_geometry_trapezoid", "weight": 1.0, "is_primary": true},
+      {"skill_code": "oge_geometry_triangle", "weight": 0.5, "is_primary": false}
+    ],
+    "oge-quadratic-roots": [
+      {"skill_code": "oge_quadratic_roots_tasks", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-planimetry-01": [
+      {"skill_code": "ege_planimetry_quadrilateral", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-stereometry-01": [
+      {"skill_code": "ege_stereometry_prism", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-probability-01": [
+      {"skill_code": "ege_probability_basic", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-probability-02": [
+      {"skill_code": "ege_probability_conditional", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_probability_basic", "weight": 0.5, "is_primary": false}
+    ],
+    "ege-equations-01": [
+      {"skill_code": "ege_equations_log", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-equations-02": [
+      {"skill_code": "ege_equations_log_inequality", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_equations_log", "weight": 0.5, "is_primary": false}
+    ],
+    "ege-numbers-01": [
+      {"skill_code": "ege_numbers_expression", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-numbers-02": [
+      {"skill_code": "ege_numbers_divisibility", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-functions-01": [
+      {"skill_code": "ege_functions_tangent", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-functions-02": [
+      {"skill_code": "ege_functions_extrema", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_functions_tangent", "weight": 0.5, "is_primary": false}
+    ],
+    "ege-applied-01": [
+      {"skill_code": "ege_applied_motion", "weight": 1.0, "is_primary": true}
+    ],
+    "ege-applied-02": [
+      {"skill_code": "ege_applied_credit", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_applied_motion", "weight": 0.4, "is_primary": false}
+    ],
+    "ege-stereometry-02": [
+      {"skill_code": "ege_stereometry_pyramid", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_stereometry_prism", "weight": 0.4, "is_primary": false}
+    ],
+    "ege-planimetry-02": [
+      {"skill_code": "ege_planimetry_triangle", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_planimetry_quadrilateral", "weight": 0.4, "is_primary": false}
+    ],
+    "ege-parameters-02": [
+      {"skill_code": "ege_parameters_graph", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_functions_tangent", "weight": 0.4, "is_primary": false}
+    ],
+    "ege-parameters-01": [
+      {"skill_code": "ege_parameters_cubic", "weight": 1.0, "is_primary": true},
+      {"skill_code": "ege_parameters_graph", "weight": 0.5, "is_primary": false},
+      {"skill_code": "ege_functions_extrema", "weight": 0.4, "is_primary": false}
+    ]
+  }
+}

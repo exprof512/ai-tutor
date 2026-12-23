@@ -73,6 +73,7 @@ data class AuthState(
     val email: String = "",
     val password: String = "",
     val name: String = "",
+    val role: String = "student",
     val passwordVisible: Boolean = false,
     val loading: Boolean = false,
     val formError: String? = null,
@@ -139,6 +140,10 @@ class AuthViewModel @Inject constructor(
         _state.update { it.copy(name = value, nameError = null, formError = null) }
     }
 
+    fun setRole(role: String) {
+        _state.update { it.copy(role = if (role == "parent") "parent" else "student", formError = null) }
+    }
+
     fun togglePasswordVisible() {
         _state.update { it.copy(passwordVisible = !it.passwordVisible) }
     }
@@ -168,7 +173,7 @@ class AuthViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val result = if (register) {
-                authRepository.register(email, current.password, current.name.trim())
+                authRepository.register(email, current.password, current.name.trim(), current.role)
             } else {
                 authRepository.login(email, current.password)
             }
@@ -264,10 +269,41 @@ fun AuthScreen(onAuthenticated: (User) -> Unit) {
 
         AnimatedVisibility(visible = state.mode == AuthMode.REGISTER) {
             Column {
+                Text(
+                    text = "Кто ты?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.x2)) {
+                    FilterPill(
+                        text = "Я ученик",
+                        selected = state.role == "student",
+                        onClick = { vm.setRole("student") },
+                        enabled = !state.loading,
+                    )
+                    FilterPill(
+                        text = "Я родитель",
+                        selected = state.role == "parent",
+                        onClick = { vm.setRole("parent") },
+                        enabled = !state.loading,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (state.role == "parent") {
+                        "Родитель не проходит диагностику и план. Он сможет видеть прогресс ребёнка только после того, как тот подтвердит привязку."
+                    } else {
+                        "Ученику доступны диагностика, план, тьютор и история занятий."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+                Spacer(Modifier.height(Space.x3))
                 ExamTextField(
                     value = state.name,
                     onValueChange = vm::onNameChange,
-                    label = "Как тебя зовут?",
+                    label = if (state.role == "parent") "Как к тебе обращаться?" else "Как тебя зовут?",
                     placeholder = "Имя",
                     error = state.nameError,
                     enabled = !state.loading,

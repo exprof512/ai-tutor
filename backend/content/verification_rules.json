@@ -1,0 +1,142 @@
+[
+  {
+    "code": "oge-numbers-01.expression",
+    "task_slug": "oge-numbers-01",
+    "subject_code": "math",
+    "rule_type": "sympy_expression",
+    "expression": "(Rational(3, 4) - Rational(1, 6)) * Rational(24, 10)",
+    "variable": null,
+    "expected": {
+      "value": "1.4"
+    },
+    "config": {
+      "tolerance": 1e-9
+    },
+    "description": "Значение выражения (3/4 − 1/6)·2,4 равно 7/5 = 1,4. SymPy вычисляет выражение точно (через Rational) и сравнивает с ним ответ ученика; принимаются 1,4, 1.4, 7/5, 1.40 и эквивалентные формы.",
+    "source": "authored",
+    "is_active": true
+  },
+  {
+    "code": "oge-probability-01.numeric",
+    "task_slug": "oge-probability-01",
+    "subject_code": "math",
+    "rule_type": "numeric_tolerance",
+    "expression": "(30 + (240 - 40 - 30 - 50)/2) / 240",
+    "variable": null,
+    "expected": {
+      "value": 0.375,
+      "tolerance": 1e-06
+    },
+    "config": {
+      "tolerance": 1e-06
+    },
+    "description": "Вероятность зелёной или чёрной ручки: (30 + (240 − 40 − 30 − 50)/2) / 240 = 90/240 = 3/8 = 0,375. Числовое сравнение с допуском 1e-6; принимаются 0,375, 3/8 и 0.375.",
+    "source": "authored",
+    "is_active": true
+  },
+  {
+    "code": "oge-practice-01.tariff",
+    "task_slug": "oge-practice-01",
+    "subject_code": "math",
+    "rule_type": "sympy_expression",
+    "expression": "350 + (350 - 300) * 2 + (22 - 20) * 60",
+    "variable": null,
+    "expected": {
+      "value": 570
+    },
+    "config": {
+      "tolerance": 1e-9
+    },
+    "description": "Плата по тарифу: абонентская плата 350 + перерасход минут (350−300)·2 + перерасход интернета (22−20)·60 = 570 рублей.",
+    "source": "authored",
+    "is_active": true
+  },
+  {
+    "code": "oge-geometry-02.trapezoid",
+    "task_slug": "oge-geometry-02",
+    "subject_code": "math",
+    "rule_type": "sympy_expression",
+    "expression": "(8 + 18)/2 * sqrt(13**2 - 5**2)",
+    "variable": null,
+    "expected": {
+      "value": 156
+    },
+    "config": {
+      "tolerance": 1e-9
+    },
+    "description": "Площадь трапеции: основания 2·BM=8 и 2·AM=18, боковая сторона 13, высота sqrt(13²−5²)=12; S=(8+18)/2·12=156.",
+    "source": "authored",
+    "is_active": true
+  },
+  {
+    "code": "oge-algebra-01.equation",
+    "task_slug": "oge-algebra-01",
+    "subject_code": "math",
+    "rule_type": "equation_roots",
+    "expression": "(x - 3)/4 - (x + 2)/6 - 1",
+    "variable": "x",
+    "expected": {
+      "roots": [
+        "25"
+      ]
+    },
+    "config": {
+      "domain": "real",
+      "requires_all_roots": true,
+      "require_ascending": true,
+      "tolerance": 1e-9
+    },
+    "description": "Уравнение (x−3)/4 − (x+2)/6 = 1 равносильно (x−3)/4 − (x+2)/6 − 1 = 0; единственный корень x=25. SymPy решает уравнение, корень проверяется подстановкой; принимается также запись «x=25».",
+    "source": "authored",
+    "is_active": true
+  },
+  {
+    "code": "oge-algebra-02.equation",
+    "task_slug": "oge-algebra-02",
+    "subject_code": "math",
+    "rule_type": "equation_roots",
+    "expression": "1/(x - 5) + 1/x - 1/6",
+    "variable": "x",
+    "expected": {
+      "roots": [
+        "15"
+      ]
+    },
+    "config": {
+      "domain": "real",
+      "constraints": [
+        "x > 5"
+      ],
+      "requires_all_roots": true,
+      "require_ascending": true,
+      "tolerance": 1e-9
+    },
+    "description": "Уравнение 1/(x−5) + 1/x = 1/6 имеет корни 2 и 15; условие задачи (время первого экскаватора x−5 > 0, второго x > 0) отбрасывает x=2. Автоматически проверяется только допустимый корень 15; корень 2 отклоняется условием x > 5.",
+    "source": "authored",
+    "is_active": true
+  },
+  {
+    "code": "oge-quadratic-roots.equation",
+    "task_slug": "oge-quadratic-roots",
+    "subject_code": "math",
+    "rule_type": "equation_roots",
+    "expression": "x**2 - 5*x + 6",
+    "variable": "x",
+    "expected": {
+      "roots": [
+        "2",
+        "3"
+      ]
+    },
+    "config": {
+      "domain": "real",
+      "requires_all_roots": true,
+      "require_ascending": true,
+      "allow_duplicates": true,
+      "tolerance": 1e-9
+    },
+    "description": "Уравнение x²−5x+6=0 имеет корни 2 и 3. SymPy находит все действительные корни, каждый корень ученика проверяется подстановкой; требуются оба корня, отсутствие лишних корней и порядок возрастания (2; 3).",
+    "source": "authored",
+    "is_active": true
+  }
+]

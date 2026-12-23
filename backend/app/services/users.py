@@ -6,7 +6,7 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import validation_error
+from app.core.errors import AppError, validation_error
 from app.core.logging import get_logger
 from app.core.security import utcnow
 from app.models import Exam, StudyPlan, Subject, User, UserProfile
@@ -34,6 +34,13 @@ async def upsert_profile(
       архивирует активный план (диагностика другого экзамена не учитывается).
     * При первом заполнении выставляет onboarding_completed=true.
     """
+    # Родитель не проходит профиль ученика (profile = null) и не может его создать.
+    if user.role != "student":
+        raise AppError(
+            "role_forbidden",
+            "Профиль подготовки доступен только ученику. Родителю профиль не требуется.",
+            403,
+        )
     subject = await db.scalar(select(Subject).where(Subject.code == payload.subject_code))
     exam = None
     if subject is not None:

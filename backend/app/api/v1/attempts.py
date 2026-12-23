@@ -9,10 +9,12 @@ from fastapi import APIRouter
 from app.api.v1.deps import CurrentUser, DbSession
 from app.api.v1.responses import PROTECTED_RESPONSES
 from app.core.errors import not_found
+from app.core.roles import require_student
 from app.schemas.attempts import AttemptCreate, AttemptProgressOut, AttemptResult, TopicMasteryOut
 from app.schemas.catalog import criteria_from_any
 from app.schemas.common import ErrorResponse
 from app.services.catalog import get_verified_task
+from app.services.billing import consume as consume_quota
 from app.services.learning import get_attempt_progress, record_task_attempt
 
 router = APIRouter(prefix="/tasks", tags=["attempts"], responses=PROTECTED_RESPONSES)
@@ -34,6 +36,10 @@ async def create_attempt(
 
     Попытка обновляет knowledge_map, user_mistakes, learning_progress и активный план.
     """
+    # Extension v2: родитель не решает задания и не создаёт попытки (403 role_forbidden).
+    require_student(user)
+    # Квота каталога (FREE: 10 попыток/день; PRO/FAMILY — выше). 402 quota_exceeded.
+    await consume_quota(db, user.id, "catalog_attempts")
     task = await get_verified_task(db, task_id)
     if task is None:
         raise not_found("task_not_found", "Задание не найдено.")
@@ -75,6 +81,7 @@ async def create_attempt(
         topic_mastery=topic_mastery,
         plan_updated=outcome.plan_updated,
         progress=AttemptProgressOut(**progress),
+        verification=outcome.verification,
     )
 
 

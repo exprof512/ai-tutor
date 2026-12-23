@@ -83,6 +83,8 @@ import ru.examtutor.domain.util.AnswerUtils
 import ru.examtutor.domain.util.TaskLabels
 import ru.examtutor.feature.components.AppErrorView
 import ru.examtutor.feature.components.AppInlineError
+import ru.examtutor.feature.components.QuotaUpgradeNotice
+import ru.examtutor.feature.components.VerificationDetails
 import ru.examtutor.feature.components.FullScreenLoading
 import javax.inject.Inject
 
@@ -203,6 +205,7 @@ fun TaskScreen(
     taskId: String,
     onBack: () -> Unit,
     onOpenTutor: (String) -> Unit,
+    onOpenBilling: () -> Unit = {},
 ) {
     val vm: TaskViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -231,6 +234,7 @@ fun TaskScreen(
                 vm = vm,
                 onBack = onBack,
                 onOpenTutor = onOpenTutor,
+                onOpenBilling = onOpenBilling,
             )
         }
     }
@@ -243,6 +247,7 @@ private fun TaskContent(
     vm: TaskViewModel,
     onBack: () -> Unit,
     onOpenTutor: (String) -> Unit,
+    onOpenBilling: () -> Unit,
 ) {
     val colors = ExamTheme.colors
     var expandedSource by remember { mutableStateOf(false) }
@@ -389,10 +394,18 @@ private fun TaskContent(
                     }
                     if (state.attemptError != null) {
                         Spacer(Modifier.height(8.dp))
-                        AppInlineError(
-                            error = state.attemptError,
-                            onRetry = vm::submit,
-                        )
+                        val error = state.attemptError
+                        val quota = (error as? AppError.Api)?.quota
+                        val isQuota = (error as? AppError.Api)?.code in setOf("quota_exceeded", "cost_limit_reached") ||
+                            quota?.upgradeRequired == true
+                        if (quota != null && isQuota) {
+                            QuotaUpgradeNotice(error = error, onUpgrade = onOpenBilling)
+                        } else {
+                            AppInlineError(
+                                error = error,
+                                onRetry = vm::submit,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton(
@@ -418,7 +431,15 @@ private fun TaskContent(
             } else {
                 item {
                     if (state.actionError != null) {
-                        AppInlineError(error = state.actionError)
+                        val error = state.actionError
+                        val quota = (error as? AppError.Api)?.quota
+                        val isQuota = (error as? AppError.Api)?.code in setOf("quota_exceeded", "cost_limit_reached") ||
+                            quota?.upgradeRequired == true
+                        if (quota != null && isQuota) {
+                            QuotaUpgradeNotice(error = error, onUpgrade = onOpenBilling, onDismiss = vm::clearActionError)
+                        } else {
+                            AppInlineError(error = error)
+                        }
                         Spacer(Modifier.height(8.dp))
                     }
                     PrimaryButton(
@@ -442,7 +463,15 @@ private fun TaskContent(
             }
             item {
                 if (state.actionError != null) {
-                    AppInlineError(error = state.actionError)
+                    val error = state.actionError
+                    val quota = (error as? AppError.Api)?.quota
+                    val isQuota = (error as? AppError.Api)?.code in setOf("quota_exceeded", "cost_limit_reached") ||
+                        quota?.upgradeRequired == true
+                    if (quota != null && isQuota) {
+                        QuotaUpgradeNotice(error = error, onUpgrade = onOpenBilling, onDismiss = vm::clearActionError)
+                    } else {
+                        AppInlineError(error = error)
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
                 if (!result.isCorrect) {
@@ -553,6 +582,10 @@ private fun AttemptResultCard(result: AttemptResult, answerFormat: AnswerFormat)
                 text = "Правильный ответ: ${AnswerUtils.displayCorrectAnswer(result.correctAnswer, answerFormat)}",
                 tone = NoticeTone.INFO,
             )
+        }
+        if (result.verification != null) {
+            Spacer(Modifier.height(12.dp))
+            VerificationDetails(verification = result.verification, showReferenceAnswer = false)
         }
         val mastery = result.topicMastery
         if (mastery != null) {

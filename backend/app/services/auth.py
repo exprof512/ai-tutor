@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.errors import conflict, invalid_credentials, invalid_refresh_token
+from app.core.errors import AppError, conflict, invalid_credentials, invalid_refresh_token
 from app.core.logging import get_logger
 from app.core.security import (
     TokenError,
@@ -80,6 +80,14 @@ async def _issue_auth_response(
 async def register_user(db: AsyncSession, payload: RegisterRequest) -> AuthResponse:
     """POST /auth/register → 201 AuthResponse."""
     email = str(payload.email).strip().lower()
+    role = str(getattr(payload, "role", "student") or "student").strip().lower()
+    if role not in ("student", "parent"):
+        # Публичная регистрация администратора запрещена (admin_users — отдельно).
+        raise AppError(
+            "role_forbidden",
+            "Публичная регистрация доступна только ученику или родителю.",
+            403,
+        )
     existing_id = await db.scalar(select(User.id).where(User.email == email))
     if existing_id is not None:
         raise conflict("email_already_registered", "Этот email уже зарегистрирован.")
@@ -87,7 +95,7 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> AuthRespo
         email=email,
         password_hash=hash_password(payload.password),
         display_name=payload.display_name,
-        role="student",
+        role=role,
         is_active=True,
     )
     db.add(user)

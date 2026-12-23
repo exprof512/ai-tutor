@@ -126,9 +126,22 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       QDRANT_URL: http://qdrant:6333
       EMBEDDING_CACHE_DIR: /home/app/.cache/fastembed
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
+      RAG_SCORE_THRESHOLD: ${RAG_SCORE_THRESHOLD:-0.35}
+      AI_PROVIDER: ${AI_PROVIDER:-deepseek}
+      BILLING_PROVIDER: ${BILLING_PROVIDER:-mock}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-ExamTutor Admin}
+      GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-ru.examtutor.app}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
+      GOOGLE_PLAY_WEBHOOK_SECRET: ${GOOGLE_PLAY_WEBHOOK_SECRET:-}
+      VERIFIER_PROVIDER: ${VERIFIER_PROVIDER:-}
+      VERIFIER_MODEL: ${VERIFIER_MODEL:-}
+      UPLOAD_DIR: /app/data/uploads
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
       SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
-      INGEST_RAG_ON_STARTUP: ${INGEST_RAG_ON_STARTUP:-false}
+      INGEST_RAG_ON_STARTUP: ${INGEST_RAG_ON_STARTUP:-true}
       DB_WAIT_TIMEOUT_SECONDS: ${DB_WAIT_TIMEOUT_SECONDS:-60}
     ports:
       # 8000:8000 by default. Set BACKEND_BIND=127.0.0.1 to expose only locally.
@@ -143,6 +156,8 @@ services:
     volumes:
       # Persists fastembed/HuggingFace model downloads + caches (/home/app/.cache).
       - modelcache:/home/app/.cache
+      # Uploaded support screenshots (never served from a public directory).
+      - uploads:/app/data/uploads
     healthcheck:
       # python:3.12-slim has no curl; urllib is always available. Non-zero exit on failure.
       test:
@@ -166,6 +181,7 @@ volumes:
   redisdata:
   qdrant_storage:
   modelcache:
+  uploads:
 
 networks:
   backend:

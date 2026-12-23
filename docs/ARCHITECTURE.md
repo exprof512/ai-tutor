@@ -1,6 +1,6 @@
 # Архитектура ExamTutor
 
-Статус: **MVP, 2026-12-23**. Документ соответствует фактическому коду в репозитории; там, где окружение не позволило выполнить проверку, это указано явно.
+Статус: **MVP + расширение 1.1, 2026-12-23**. Разделы 1–6 описывают MVP (`5eaf9bd`); раздел 7 — расширение v2 (семья, история, поддержка, биллинг, диагностика на графе навыков, верификация, админка). Документ соответствует коду в репозитории; там, где проверка ещё не завершена, это указано явно (факты — [`TESTING.md`](TESTING.md) §9, [`TASKS.md`](../TASKS.md)).
 
 ## 1. Цели и ограничения
 
@@ -12,7 +12,7 @@ ExamTutor — Android-клиент и FastAPI-backend для подготовк�
 4. **Минимум ПДн.** Email, отображаемое имя и учебные данные; нет ФИО, школы, телефона, геолокации, платёжных данных. Аккаунт удаляется каскадно.
 5. **Работоспособность без внешних сервисов на этапе разработки.** Помимо Docker Compose, есть локальный режим: PostgreSQL `pgserver`, embedded Qdrant, in-memory rate limiter, `AI_PROVIDER=scripted` для E2E.
 
-Внешние ограничения этой машины: Docker Desktop отсутствует, WSL2 недоступен без административных прав; ключ DeepSeek не предоставлен. Подробно — [ENVIRONMENT.md](ENVIRONMENT.md).
+Внешние ограничения на момент MVP: Docker Desktop отсутствовал, ключ DeepSeek не был предоставлен. Обновление 2026-12-23: Docker Desktop установлен (29.10.2 / Compose 5.8.1), live DeepSeek smoke выполнен (evaluator, 2335 токенов); полный live E2E и compose-прогон v2 — финальная проверка lead. Подробно — [ENVIRONMENT.md](ENVIRONMENT.md), [TESTING.md](TESTING.md) §9.
 
 ## 2. Компоненты
 
@@ -98,7 +98,7 @@ flowchart LR
 ## 3. Безопасность (архитектурно)
 
 - JWT HS256 access 60 мин / refresh 30 дней; refresh хранится в БД (jti, revoked_at) и ротируется; logout отзывает. Пароли — Argon2id. Секреты только в `.env`.
-- Ownership: все пользовательские сущности выбираются с `user_id` из JWT; чужой ресурс → 404/403. `TaskDetail` не возвращает эталон/решение/подсказки. Rate limiting (Redis/in-memory), лимит тела 1 МиБ, security headers, единый error envelope, redaction логов.
+- Ownership: все пользовательские сущности выбираются с `user_id` из JWT; чужой ресурс → 404/403. `TaskDetail` не возвращает эталон/решение/подсказки. Rate limiting (Redis/in-memory), лимит тела 1 МиБ (v2 — 8 МиБ под вложения ≤5 МБ, `MAX_BODY_BYTES`), security headers, единый error envelope, redaction логов.
 - AI: модель без инструментов и веб-доступа; RAG/пользовательский текст не могут переопределить system prompt; URL allowlist; answer-leak guard; Evaluator не может признать неверное верным; оркестратор сам управляет источниками и записью попыток.
 - Подробно — [SECURITY.md](SECURITY.md); ADR — [docs/adr/](adr/).
 
@@ -129,3 +129,90 @@ flowchart LR
 | Docker Compose не запускался | Нет Docker/WSL на машине | Конфиг проверен статически; локальный запуск через pgserver |
 | Один экзамен/предмет (математика; ОГЭ и ЕГЭ профиль) | Фокус MVP | Расширение через нормализованные subjects/exams/topics без изменения схемы |
 | `GET /diagnostics/active` отсутствует | Клиент хранит id в DataStore | При потере id диагностика начинается заново |
+
+## 7. Расширение 1.1 (v2)
+
+Контракт: [`EXTENSION_SPEC.md`](EXTENSION_SPEC.md); ADR [0010](adr/0010-family-privacy.md)–[0014](adr/0014-admin-support.md); детали — [`FAMILY_PRIVACY.md`](FAMILY_PRIVACY.md), [`BILLING.md`](BILLING.md), [`DIAGNOSTIC.md`](DIAGNOSTIC.md), [`VERIFICATION.md`](VERIFICATION.md), [`FEEDBACK_SUPPORT.md`](FEEDBACK_SUPPORT.md), [`ADMIN_PANEL.md`](ADMIN_PANEL.md). Новые таблицы — [`DATABASE.md`](DATABASE.md) §6, новые API — [`API.md`](API.md) §11.
+
+### 7.1. Роли, доступ и границы доверия
+
+- `users.role` — `student` или `parent`; администраторы — отдельная таблица `admin_users` с отдельным JWT `admin_access` (`scope="admin"`, `admin_id`, TTL 8 ч). Пользовательский access не принимается admin-зависимостью; admin-токен не принимается пользовательскими зависимостями.
+- Семейный доступ: `parent_student_links` (`pending_student → active|rejected|revoked`) + `parental_permissions` + `family_link_events`; доступ только при `active` и разрешении; чужие/непривязанные → 404, нет разрешения → 403 `permission_denied`; `share_history` ученика имеет приоритет; отзыв действует немедленно (права считаются на каждом запросе).
+- **Слой сервисов:** `services/family.py` (связи, права, отчёты), `services/history.py` (история/ошибки), `services/notifications.py`; API — `api/v1/family.py`, `history.py`, `notifications.py`. Все выборки фильтруются по владельцу/связи; admin-доступ — только через admin-плоскость.
+- **Согласия** — версии и timestamps в `parent_student_links`; журнал событий; тексты/юридическая проверка — 1.2.
+
+### 7.2. Семья, история и уведомления
+
+Поток привязки: `POST /family/link-requests` (parent) → `pending_student` + событие `requested` → ученик `POST .../respond` → `active`/`rejected` + событие + уведомление → `GET /family/children` → `.../overview|progress|diagnostics|plan|history|mistakes|report`. `PATCH .../permissions`, `DELETE /family/links/{id}`.
+
+- **История:** `GET /history` и `GET /history/{activity_type}/{id}` (`tutor_session|task_attempt|diagnostic`), `GET /mistakes`, `POST /mistakes/{id}/resolve`. Детали тьютора — сообщения/подсказки/попытки/время/источники/`model`/`prompt_version`/`verification`. Глубина — `history_days` эффективного плана; старые записи не отдаются (`history_limited=true`/`history_expired`).
+- **Родительский отчёт:** `GET /family/children/{id}/report?days=30` — summary + readiness + weak_topics/critical_gaps + активность + план + диагностика + рекомендации; `view_progress`; `extended=true` только на FAMILY (`family_reports`). Без прогноза балла.
+- **Уведомления:** `notifications` (типы `diagnostic_completed`, `tutor_solved`, `ticket_reply`, `subscription_activated`, `subscription_canceled`, `report_ready`, `family_link`), `GET /notifications`, `POST /{id}/read`, `POST /read-all`; создаются сервисами при событиях; родителю — при `receive_notifications=true`. In-app; email/push — 1.3.
+
+### 7.3. Обратная связь, поддержка, качество
+
+- **Каналы:** `feedback` (+`feedback/mine`, админ-статусы), `app_reviews` (модерация), `support_tickets`/`support_messages`/`support_attachments` (диалог, статусы, внутренние заметки), `ai_error_reports` (+`ai-reports/mine`), `ai_quality_events`.
+- **Вложения:** `POST /support/attachments` → файл в `UPLOAD_DIR` (вне webroot), `support_attachments` (storage_key, filename, content_type, size); `GET /support/attachments/{id}` — владелец/админ; проверка magic bytes/типа/размера; лимиты в коде (PNG/JPEG/WebP/PDF, ≤5 МБ, ≤3/сообщение).
+- **AI-жалоба:** `POST /ai-reports {tutor_session_id, tutor_message_id, description?}` → сервер проверяет владение и собирает минимальный контекст (сообщение, задание, источники, model/provider/prompt_version, время) → `ai_error_reports` + `support_tickets` + `ai_quality_events` + уведомление; дубликаты → 409. Текст жалобы — данные, не инструкции; в AI не передаётся.
+- **Админ-обработка:** `services/admin_support.py`, `admin_csv.py`; очереди и фильтры в `api/v1/admin.py`; экспорт CSV с защитой от формул; каждое действие → audit.
+- **Rate limits:** дневные лимиты в коде (feedback 10, reviews 5, tickets 10, AI-reports 5; вложения 3/сообщение) → `429` + `Retry-After`; дубликаты тикетов/жалоб → 409.
+
+### 7.4. Биллинг, entitlements и квоты
+
+- **Данные:** `subscription_plans` (features/limits/цены/`region_prices`/product IDs), `subscriptions`, `payments`, `user_entitlements`, `usage_counters`, `billing_events`; стартовые планы — `backend/content/plans.json` (цены `null`, `is_placeholder_pricing=true`).
+- **Effective plan:** `services/billing/` — максимум по рангу среди собственной активной подписки и активных подписок родителей с active-связью; `source=free|own|family`; `max_children` — только по плану родителя; `user_entitlements` — история/производная, истина — подписка+план.
+- **Квоты:** `usage_counters` по метрикам `ai_messages` (день/месяц), `diagnostics` (месяц), `catalog_attempts` (день); атомарный инкремент; `402 quota_exceeded`/`cost_limit_reached` с `details`; `history_days`; cost guard — `limits.ai_cost_per_day_usd` (per-plan); глобальный `AI_DAILY_COST_LIMIT_USD` — в плане, в коде на 2026-12-23 не подтверждён.
+- **Провайдеры:** `PaymentProvider` (`services/billing/providers/`): `MockPaymentProvider` (local/demo, продление в reconcile), `GooglePlayPaymentProvider` (server-side `purchases.subscriptionsv2.get`, RTDN `POST /api/v1/billing/webhooks/google-play?token=…`, constant-time secret, идемпотентность через `billing_events`), `ManualProvider` (админ). `BILLING_PROVIDER=mock` по умолчанию локально; без credentials — `503 billing_not_configured`.
+- **Жизненный цикл:** `trialing|active|past_due|canceled|expired`; `cancel_at_period_end`, `resume`, `restore`, `refund`, `reconcile` (`scripts/billing_reconcile.py`, админ, старт); mock продлевает active/trialing; без proration (409 + отмена/новая покупка).
+- **Админ:** `services/admin_billing.py`; планы меняются без кода; правки в БД не затираются повторным seed (сид добавляет отсутствующие планы); цены — placeholder; аудит.
+
+### 7.5. Граф навыков и диагностика
+
+- **Контент/seed:** `backend/content/skill_graph.json` (на 2026-12-23: 15 OGE + 16 EGE навыков, 6 доменов, 28 зависимостей, 31 slug заданий) → `seed_skills` → `skill_nodes`, `skill_dependencies`, `task_skill_links`; `question_calibrations` — онлайн-калибровка.
+- **Движок:** `services/diagnostic/`, интеграция в `services/diagnostics.py`/`api/v1/diagnostics.py`. Elo-подобная ability `θ` + Bayesian mastery (slip/guess) по навыку; выбор кандидатов: фундаментальные→зависимые, gap/uncertainty/info_gain/alignment, без повторов; после ошибки — prerequisite/другой навык; `diagnostic_question_history` хранит выбор/причину/вероятности/ability.
+- **Early stop:** ≥8 ответов + средняя confidence ≥0.78 + ≥6 навыков → `confidence`; иначе 10 → `max_questions`; таймаут 900 с → `time_limit`; квота на старте (`402`).
+- **Результат:** `overall_level`, `critical_gaps`, `skills[]`, `recommended_topic_order`, `recommended_sessions_per_week`, `stop_reason`, `confidence_label`, `basis`; тематические strong/weak сохраняются; **без прогноза балла**. `GET /progress` → `skills[]`.
+- **Связь с обучением:** `services/learning.py`/`services/tutor/`/`api/v1/attempts.py` обновляют `skill_mastery`/`question_calibrations` (по `task_skill_links`); `knowledge_map` по темам остаётся для плана/прогресса; планировщик учитывает critical gaps.
+- **Ограничения:** 31 задание/31 навык, 1–2 задания на навык, `a=1/c=0`, онлайн Elo без валидации; не полная IRT, не психометрический инструмент.
+
+### 7.6. Verification Engine
+
+- **Контент/правила:** `verification_rules` (`equation_roots`, `sympy_expression`, `symbolic_equivalence`, `numeric_tolerance`, `criteria_check`, `domain_check`; `expression`, `variable`, `expected`, `config`; фактически 7 пилотных правил на 2026-12-23, включая `oge-quadratic-roots`; минимум по контракту — 4–6).
+- **Движок:** `services/verification/` — нормализация ответа, безопасный SymPy-парсер (без `eval`, лимиты), подстановка корней/полнота/формат/ОДЗ, проверка эталона и правил; комбинирование по уровням 1–5; конфликты → `needs_review`/manual review; `independent=false` для same-model AI; `status_label`/`dimensions`; `verification_results`.
+- **Интеграция:** `AttemptResult.verification`, `TutorMessageOut.verification`, `tutor_messages.verification` JSONB, `task_attempts.verification_method/confidence`; `verification_status` в сессии; ручная проверка — `POST /admin/verification/results/{id}/review`; `services/admin_materials.py` — правила/материалы.
+- **Качество:** `record_quality_event` (`answer_leak_guard`, `evaluator_conflict`, `verification_conflict`, `invalid_ai_response`, `hallucinated_source`, `manual_review`, `other`), запись не роняет основной запрос; жалобы → тикет+событие. **«100% проверено» без основания запрещено; объяснение и ответ — разные оси.**
+
+### 7.7. Админ-плоскость
+
+- `admin_users` + admin JWT (Argon2id, TTL 8 ч, login rate limit); `api/v1/admin.py`, `admin_web_router.py`; SPA `backend/admin_web/` на `/admin` (redirect `/admin/`, `/admin/assets/*`, без CDN, JWT в `sessionStorage`).
+- Экраны/API: обзор/экономика, обращения, отзывы, фидбек, AI-жалобы, quality events, ручная верификация, тарифы, материалы/правила/навыки (read-only), аудит. `admin_audit_logs` — каждое mutate-действие; `admin_csv.py` — экспорт с CSV-экранированием.
+- **Долг:** детальное разграничение по `admin_users.role` на эндпоинтах не подтверждено — до проверки считать доступ активных админов полным (см. [`ADMIN_PANEL.md`](ADMIN_PANEL.md) §2, [`SECURITY.md`](SECURITY.md) §12); 2FA/отзыв сессий — 1.2.
+
+### 7.8. Потоки данных v2 (сводно)
+
+1. **Привязка:** parent → link-request → student confirm → permissions → parent overview/history/report → revoke (немедленно).
+2. **Диагностика:** `POST /diagnostics/start` (квота) → adaptive answer ×N (`skill_mastery`, `question_calibrations`, `diagnostic_question_history`) → early stop → result (`critical_gaps`, recommendations) → план/прогресс.
+3. **Тьютор + верификация:** сообщение → tutor/evaluator → verification (reference/SymPy/rules/AI) → `verification_results` + `tutor_messages.verification` → quality event при конфликте → ответ с `status_label`/осями. Жалоба → `ai_error_reports` + тикет + событие.
+4. **Подписка:** `GET /billing/plans` → checkout (mock/Play) → verify/активация → subscription+payment+entitlements → effective plan/usage → квоты/402; cancel/resume/restore/refund/reconcile → пересчёт.
+5. **Поддержка:** тикет/сообщение → уведомление → ответ админа → статус `waiting_user` + уведомление → пользователь видит в «Моих обращениях».
+6. **Админ-аудит:** любое mutate → `admin_audit_logs`; ручная верификация → `manual_review`/level 5/audit; экспорт → audit + CSV.
+
+### 7.9. Эксплуатация v2
+
+- Схема: `0002_extension_v2` — 30 новых таблиц (22 + 30 = 52 по миграциям; подтвердить на живой БД), поля в существующих таблицах; seed'ы (планы/навыки/правила/админ) идемпотентны, вызываются из `seed_all`; `seed_billing` не перезаписывает существующие планы.
+- Compose: новые env (`BILLING_PROVIDER`, `ADMIN_*`, `GOOGLE_PLAY_*`, `VERIFIER_*`, `UPLOAD_DIR`; глобальный `AI_DAILY_COST_LIMIT_USD` не найден в коде), volume для uploads; `/admin`; healthchecks; `scripts/billing_reconcile.py`; live smoke DeepSeek. Docker-прогон v2 — финальная проверка lead (TESTING §9).
+- Наблюдаемость: структурные логи, `ai_usage_logs`, `ai_quality_events`, `billing_events`, `admin_audit_logs`; мониторинг/алерты/CI — 1.2.
+
+### 7.10. Осознанные компромиссы v2
+
+| Решение | Причина | Последствие |
+|---|---|---|
+| Отдельные `admin_users` + admin JWT вместо `users.role='admin'` | Изоляция плоскостей | Доп. код/таблица; RBAC-детализация отложена |
+| Согласие ученика обязательно, доступ родителя по разрешениям | Доверие/152-ФЗ | Доп. шаг в UX; риск принуждения остаётся |
+| Effective plan = own + family | Семейная ценность | Сложные пересчёты; нужны тесты revoke/expire |
+| Цены как данные, `null`/placeholder | Цены не утверждены | Нельзя продавать до 1.2; UI «цена не настроена» |
+| Mock + Google Play adapter, без реального Play в 1.1 | Нет Play-аккаунта/подписи | Play-flow проверен только моками; 1.2 |
+| Elo ability + Bayesian mastery вместо полной IRT | Мало данных/заданий | Ограниченная валидность; 1.3 |
+| Правила верификации — подмножество; AI-ревью с ограничением уверенности | Честность/стоимость | Большинство ответов — reference/AI/manual; 1.3 |
+| Админ-SPA без фреймворка/CDN | Автономность/аудит | Ручное экранирование/состояния; ограниченная доступность |
+| Поддержка in-app, без SLA/email | Объём 1.1 | Пользователь может не увидеть ответ; 1.2/1.3 |

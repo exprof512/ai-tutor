@@ -1,4 +1,4 @@
-﻿package ru.examtutor.domain.model
+package ru.examtutor.domain.model
 
 import java.time.LocalDate
 
@@ -205,7 +205,10 @@ data class User(
     val role: String = "student",
     val createdAt: String? = null,
     val profile: Profile? = null,
-)
+) {
+    val isParent: Boolean get() = role == "parent"
+    val isStudent: Boolean get() = role != "parent"
+}
 
 data class Profile(
     val examType: ExamType,
@@ -343,6 +346,7 @@ data class AttemptResult(
     val topicMastery: TopicMastery? = null,
     val planUpdated: Boolean = false,
     val progress: AttemptProgress? = null,
+    val verification: Verification? = null,
 )
 
 // ---------------------------------------------------------------------------
@@ -361,6 +365,8 @@ data class DiagnosticQuestion(
     val statement: String,
     val choices: List<Choice>? = null,
     val unit: String? = null,
+    val skill: DiagnosticSkill? = null,
+    val selectionReason: String? = null,
 )
 
 data class DiagnosticGap(
@@ -389,6 +395,14 @@ data class DiagnosticResult(
     val weaknesses: List<TopicMastery> = emptyList(),
     val gaps: List<DiagnosticGap> = emptyList(),
     val planId: String? = null,
+    val overallLevel: String? = null,
+    val criticalGaps: List<CriticalGap> = emptyList(),
+    val skills: List<DiagnosticSkillMastery> = emptyList(),
+    val recommendedTopicOrder: List<RecommendedTopic> = emptyList(),
+    val recommendedSessionsPerWeek: Int? = null,
+    val stopReason: String? = null,
+    val confidenceLabel: String? = null,
+    val confidenceScore: Double? = null,
 )
 
 data class DiagnosticState(
@@ -484,6 +498,11 @@ data class TutorMessage(
     val sources: List<TutorSource> = emptyList(),
     val evaluation: TutorEvaluation? = null,
     val createdAt: String? = null,
+    val verification: Verification? = null,
+    val provider: String? = null,
+    val model: String? = null,
+    val promptVersion: String? = null,
+    val responseTimeMs: Int? = null,
 ) {
     val isUser: Boolean get() = role == MessageRole.USER
 }
@@ -589,5 +608,5 @@ data class ProgressSnapshot(
     val dynamics: List<DynamicsPoint> = emptyList(),
     val recentAttempts: List<RecentAttempt> = emptyList(),
     val planProgress: PlanProgress = PlanProgress(),
+    val skills: List<DiagnosticSkillMastery> = emptyList(),
 )
-

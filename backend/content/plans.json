@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "currency": "RUB",
+  "is_placeholder_pricing": true,
+  "notes": "Цены не заданы намеренно (placeholder): price_*_cents = null. Реальные цены задаются через админку/БД (PATCH /admin/plans/{code}) без изменения кода. region_prices — заготовка для региональных цен; пока все значения null. Лимиты и признаки тарифов — из docs/EXTENSION_SPEC.md §2.4.",
+  "plans": [
+    {
+      "code": "free",
+      "name": "Бесплатный",
+      "description": "Базовый доступ: 15 AI-сообщений в день, одна диагностика в месяц и 7 дней истории.",
+      "sort_order": 0,
+      "is_active": true,
+      "currency": "RUB",
+      "price_monthly_cents": null,
+      "price_yearly_cents": null,
+      "trial_days": 0,
+      "is_placeholder_pricing": true,
+      "features": {
+        "advanced_analytics": false,
+        "priority_support": false,
+        "family_reports": false,
+        "all_subjects": false,
+        "full_ai_tutor": false
+      },
+      "limits": {
+        "ai_messages_per_day": 15,
+        "ai_messages_per_month": 150,
+        "diagnostics_per_month": 1,
+        "catalog_attempts_per_day": 10,
+        "max_children": 1,
+        "history_days": 7,
+        "max_subjects": 1,
+        "ai_cost_per_day_usd": 0.05
+      },
+      "region_prices": {
+        "RU": {"currency": "RUB", "monthly_cents": null, "yearly_cents": null},
+        "KZ": {"currency": "KZT", "monthly_cents": null, "yearly_cents": null}
+      },
+      "google_play_product_monthly": null,
+      "google_play_product_yearly": null
+    },
+    {
+      "code": "pro",
+      "name": "Pro",
+      "description": "Полный AI-тьютор, расширенная аналитика и 300 AI-сообщений в день. 7 дней бесплатно.",
+      "sort_order": 1,
+      "is_active": true,
+      "currency": "RUB",
+      "price_monthly_cents": null,
+      "price_yearly_cents": null,
+      "trial_days": 7,
+      "is_placeholder_pricing": true,
+      "features": {
+        "full_ai_tutor": true,
+        "advanced_analytics": true,
+        "priority_support": true,
+        "family_reports": false,
+        "all_subjects": true
+      },
+      "limits": {
+        "ai_messages_per_day": 300,
+        "ai_messages_per_month": 6000,
+        "diagnostics_per_month": 20,
+        "catalog_attempts_per_day": 200,
+        "max_children": 1,
+        "history_days": 180,
+        "max_subjects": 10,
+        "ai_cost_per_day_usd": 1.0
+      },
+      "region_prices": {
+        "RU": {"currency": "RUB", "monthly_cents": null, "yearly_cents": null},
+        "KZ": {"currency": "KZT", "monthly_cents": null, "yearly_cents": null}
+      },
+      "google_play_product_monthly": "examtutor_pro_monthly",
+      "google_play_product_yearly": "examtutor_pro_yearly"
+    },
+    {
+      "code": "family",
+      "name": "Семейный",
+      "description": "Всё из Pro для семьи: до 5 детей, семейные отчёты и 600 AI-сообщений в день. 7 дней бесплатно.",
+      "sort_order": 2,
+      "is_active": true,
+      "currency": "RUB",
+      "price_monthly_cents": null,
+      "price_yearly_cents": null,
+      "trial_days": 7,
+      "is_placeholder_pricing": true,
+      "features": {
+        "full_ai_tutor": true,
+        "advanced_analytics": true,
+        "priority_support": true,
+        "family_reports": true,
+        "all_subjects": true
+      },
+      "limits": {
+        "ai_messages_per_day": 600,
+        "ai_messages_per_month": 12000,
+        "diagnostics_per_month": 20,
+        "catalog_attempts_per_day": 500,
+        "max_children": 5,
+        "history_days": 365,
+        "max_subjects": 10,
+        "ai_cost_per_day_usd": 2.0
+      },
+      "region_prices": {
+        "RU": {"currency": "RUB", "monthly_cents": null, "yearly_cents": null},
+        "KZ": {"currency": "KZT", "monthly_cents": null, "yearly_cents": null}
+      },
+      "google_play_product_monthly": "examtutor_family_monthly",
+      "google_play_product_yearly": "examtutor_family_yearly"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="admin-api-base" content="/api/v1/admin">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>ExamTutor — Админ-панель</title>
+  <link rel="icon" href="/admin/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">К содержимому</a>
+
+  <!-- Экран входа -->
+  <section id="login-view" class="login-view hidden" aria-labelledby="login-title">
+    <div class="login-panel">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">ET</span>
+        <div>
+          <p class="brand-eyebrow">ExamTutor</p>
+          <h1 id="login-title">Панель администратора</h1>
+        </div>
+      </div>
+      <p class="login-sub">Вход для сотрудников поддержки, аналитиков и контент-менеджеров. Используйте учётную запись администратора, выданную администратором системы.</p>
+      <form id="login-form" class="login-form" novalidate>
+        <label class="field" for="login-email">
+          <span>Email</span>
+          <input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="admin@example.ru" spellcheck="false">
+        </label>
+        <label class="field" for="login-password">
+          <span>Пароль</span>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="••••••••••">
+        </label>
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <button id="login-submit" class="btn btn-primary btn-block" type="submit">Войти</button>
+      </form>
+      <p class="login-foot">Сессия хранится в <code>sessionStorage</code> и очищается при закрытии вкладки. Токен действует 8 часов. Не входите с чужих устройств.</p>
+    </div>
+  </section>
+
+  <!-- Основной каркас -->
+  <div id="shell" class="shell hidden">
+    <aside class="sidebar" aria-label="Навигация администратора">
+      <div class="sidebar-brand">
+        <span class="brand-mark" aria-hidden="true">ET</span>
+        <div>
+          <strong>ExamTutor</strong>
+          <small>Админ-панель</small>
+        </div>
+      </div>
+      <nav class="nav" id="nav">
+        <button type="button" class="nav-item" data-view="overview"><span class="nav-ico" aria-hidden="true">▦</span><span>Обзор и экономика</span></button>
+        <button type="button" class="nav-item" data-view="tickets"><span class="nav-ico" aria-hidden="true">✉</span><span>Обращения</span></button>
+        <button type="button" class="nav-item" data-view="reviews"><span class="nav-ico" aria-hidden="true">★</span><span>Отзывы</span></button>
+        <button type="button" class="nav-item" data-view="feedback"><span class="nav-ico" aria-hidden="true">✎</span><span>Фидбек</span></button>
+        <button type="button" class="nav-item" data-view="ai"><span class="nav-ico" aria-hidden="true">⚠</span><span>Жалобы на AI</span></button>
+        <button type="button" class="nav-item" data-view="verification"><span class="nav-ico" aria-hidden="true">✓</span><span>Проверка ответов</span></button>
+        <button type="button" class="nav-item" data-view="plans"><span class="nav-ico" aria-hidden="true">₽</span><span>Тарифы и подписки</span></button>
+        <button type="button" class="nav-item" data-view="subscriptions"><span class="nav-ico" aria-hidden="true">▥</span><span>Подписки</span></button>
+        <button type="button" class="nav-item" data-view="materials"><span class="nav-ico" aria-hidden="true">▤</span><span>Материалы</span></button>
+        <button type="button" class="nav-item" data-view="audit"><span class="nav-ico" aria-hidden="true">≡</span><span>Аудит</span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="admin-chip" id="sidebar-admin">
+          <span class="avatar" id="admin-avatar" aria-hidden="true">A</span>
+          <span class="admin-chip-text">
+            <strong id="sidebar-admin-name">Администратор</strong>
+            <small id="sidebar-admin-role">—</small>
+          </span>
+        </div>
+        <button type="button" id="logout-btn" class="btn btn-ghost btn-block">Выйти</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <button type="button" id="menu-toggle" class="btn btn-ghost btn-sm menu-toggle" aria-label="Меню">☰</button>
+          <div>
+            <p class="crumb">ExamTutor / Администрирование</p>
+            <h1 id="view-title">Обзор и экономика</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="admin-inline" id="topbar-admin">—</span>
+          <button type="button" id="refresh-btn" class="btn btn-ghost btn-sm" title="Обновить текущий экран">↻ Обновить</button>
+        </div>
+      </header>
+      <main id="view-root" class="view-root" tabindex="-1" aria-live="polite">
+        <div class="loading">Загрузка…</div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden"></div>
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Для работы админ-панели необходим JavaScript. Включите его в браузере.</div>
+  </noscript>
+
+  <script src="/admin/assets/app.js" defer></script>
+</body>
+</html>

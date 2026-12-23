@@ -78,6 +78,23 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
         except Exception as exc:  # noqa: BLE001 - старт не должен падать из-за сида
             logger.exception("startup_seed_failed", extra={"event": "startup_seed_failed", "error": type(exc).__name__})
+    # Extension v2: сверка подписок при старте (продления mock/истечения).
+    # Best-effort: ошибка не должна мешать запуску API.
+    try:
+        from app.db.session import async_session_factory
+        from app.services.billing import reconcile_due_subscriptions
+
+        async with async_session_factory() as reconcile_session:
+            reconcile_summary = await reconcile_due_subscriptions(reconcile_session)
+        logger.info(
+            "billing_reconcile_done",
+            extra={"event": "billing_reconcile_done", "summary": str(reconcile_summary)[:300]},
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "billing_reconcile_failed",
+            extra={"event": "billing_reconcile_failed", "error": type(exc).__name__},
+        )
     try:
         yield
     finally:
@@ -202,6 +219,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+    # Отдельное веб-приложение администратора: GET /admin (SPA), /admin/assets/*.
+    from app.admin_web_router import router as admin_web_router
+
+    app.include_router(admin_web_router)
     return app
 
 

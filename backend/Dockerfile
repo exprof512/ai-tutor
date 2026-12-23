@@ -38,9 +38,10 @@ COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app app ./app
 COPY --chown=app:app scripts ./scripts
 COPY --chown=app:app content ./content
+COPY --chown=app:app admin_web ./admin_web
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh \
- && mkdir -p /home/app/.cache/fastembed /app/.qdrant_local \
+ && mkdir -p /home/app/.cache/fastembed /app/.qdrant_local /app/data/uploads \
  && chown -R app:app /home/app /app
 
 # Run as non-root. Do not switch back to root in the entrypoint.

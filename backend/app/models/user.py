@@ -21,7 +21,9 @@ if TYPE_CHECKING:  # pragma: no cover
 class User(Base, TimestampMixin):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('student', 'admin')", name="role_valid"),
+        # 'parent' — роль из Extension v2; 'admin' оставлен для обратной
+        # совместимости существующих данных (админка использует admin_users).
+        CheckConstraint("role IN ('student', 'parent', 'admin')", name="role_valid"),
         Index("ix_users_email_lookup", "email"),
     )
 

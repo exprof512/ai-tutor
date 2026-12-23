@@ -1,6 +1,6 @@
 # ExamTutor REST API — контракт v1
 
-Статус: **зафиксирован для MVP** (2026-12-23). Источник истины для машинной схемы — `GET /openapi.json` и файл [`docs/openapi.json`](openapi.json), который генерируется из FastAPI. Этот документ объясняет семантику, которой нет в OpenAPI.
+Статус: **v1 зафиксирован для MVP; расширение 1.1 — сводка в §11** (2026-12-23). Источник истины для машинной схемы — `GET /openapi.json` и файл [`docs/openapi.json`](openapi.json), который генерируется из FastAPI (после интеграции v2 перегенерировать; до этого файл может отражать MVP). Полный контракт расширения — [`EXTENSION_SPEC.md`](EXTENSION_SPEC.md); этот документ объясняет семантику, которой нет в OpenAPI. Существующие v1-эндпоинты и поля сохраняются обратно совместимо; новые поля аддитивны.
 
 - Base URL: `http://<host>:8000/api/v1`
 - Формат: JSON UTF-8, `snake_case`.
@@ -55,7 +55,7 @@
 | 503 | `ai_unavailable` | DeepSeek недоступен после повторов (таймаут, 429, 5xx) |
 | 500 | `internal_error` | Внутренняя ошибка (без утечки деталей) |
 
-Лимит тела запроса — 1 МиБ для API. Rate limiting: по умолчанию 120 запросов/мин на IP для анонимных маршрутов и 240 запросов/мин на пользователя для авторизованных; отдельный более строгий лимит для AI-маршрутов (`AI_RATE_LIMIT_PER_MINUTE`, по умолчанию 12 сообщений/мин на пользователя). Значения в `Retry-After` — секунды.
+Лимит тела запроса — **1 МиБ** для обычного API (baseline). **v2:** базовый лимит поднят до **8 МиБ** (`MAX_BODY_BYTES=8388608` в `.env`/`.env.example`, нужно для multipart-вложений ≤5 МБ; дефолт кода остаётся 1 МиБ — проверить, что env задан). Rate limiting: по умолчанию 120 запросов/мин на IP для анонимных маршрутов и 240 запросов/мин на пользователя для авторизованных; отдельный более строгий лимит для AI-маршрутов (`AI_RATE_LIMIT_PER_MINUTE`, по умолчанию 12 сообщений/мин на пользователя), лимит на логин и дневные лимиты обратной связи. Значения в `Retry-After` — секунды.
 
 ## 2. Аутентификация и пользователь
 
@@ -258,7 +258,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
 
 ## 4. Диагностика
 
-Адаптивная диагностика: 10 заданий, 15 минут (900 секунд), не более одного активного прохождения. Вопросы выбираются по ответам: сначала покрываются темы, затем сложность подстраивается под оценку способности (упрощённая IRT-модель Раша). Вопросы не раскрывают правильный ответ; `is_correct` не показывается до завершения.
+Адаптивная диагностика: до 10 заданий, 15 минут (900 секунд), не более одного активного прохождения. Вопросы выбираются адаптивно по графу навыков: сначала базовые навыки без обязательных предпосылок, затем зависимые; сложность растёт после верного ответа, после ошибки приоритет получают prerequisite/другой доступный навык; задания не повторяются. Early stop: после ≥8 ответов, если средняя confidence по ≥6 оценённым навыкам ≥0.78 (`stop_reason="confidence"`), иначе 10 → `max_questions`, таймаут → `time_limit`. Вопросы не раскрывают правильный ответ; `is_correct` не показывается до завершения. Подробности — [`DIAGNOSTIC.md`](DIAGNOSTIC.md).
 
 ### POST `/diagnostics/start`
 
@@ -266,7 +266,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
 { "exam_type": "oge", "subject_code": "math" }
 ```
 
-Поля опциональны; если не переданы, берутся из профиля. Можно передать и явно (клиент передаёт выбор из онбординга). Если активная незавершённая сессия есть — она помечается `abandoned`, создаётся новая (клиент может сначала запросить resume через `GET`). → `201 DiagnosticState`:
+Поля опциональны; если не переданы, берутся из профиля. Можно передать и явно (клиент передаёт выбор из онбординга). Если есть активная неистёкшая сессия того же экзамена/предмета (или экзамен не указан) — возвращается она же (резюм) **без повторного списания квоты**. Истёкшие сессии завершаются (`time_limit`), после чего создаётся новая. Явный запрос другого экзамена/предмета помечает старую активную сессию `abandoned` и создаёт новую. Новая сессия списывает 1 единицу квоты `diagnostics`; превышение → `402 quota_exceeded` с `details`. → `201 DiagnosticState`:
 
 ```json
 {
@@ -280,19 +280,21 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
     "topic": { "id": 1, "title": "Числа и вычисления" },
     "exam_number": 6, "difficulty": 1,
     "task_type": "short_answer", "answer_format": "decimal",
-    "statement": "…", "choices": null, "unit": null
+    "statement": "…", "choices": null, "unit": null,
+    "skill": { "id": 10, "code": "oge_numbers_coordinate_line", "title": "…" },
+    "selection_strategy": "foundational", "selection_reason": "…"
   },
-  "result": null
+  "result": null, "stop_reason": null, "confidence": 0.0
 }
 ```
 
-`current_question` — `null`, если сессия завершена. `index` — 1..10.
+`current_question` — `null`, если сессия завершена. `index` — 1..`total_questions` (обычно 1..10); при early stop сессия завершается после 8–9 ответов с `progress_percent=100` в состоянии completed. `skill` — первичный навык задания (`null` для legacy-сессий/без графа); `selection_reason` — объяснение выбора. `stop_reason`/`confidence` (0..1, средняя confidence по оценённым навыкам) доступны в `DiagnosticState` и `DiagnosticAnswerResponse` (в т.ч. `null` для старых сессий).
 
 ### GET `/diagnostics/{session_id}`
 
 → `200 DiagnosticState`. Только владелец. Если время вышло, сессия автоматически завершается (`status="completed"`) с оценкой по уже данным ответам; `result` заполняется. `remaining_seconds` не отрицателен.
 
-Клиент сохраняет `session_id` активной диагностики локально (DataStore), чтобы восстановить её после перезапуска приложения. Отдельного «получить активную диагностику» маршрута в MVP нет: если сохранённый id утерян, `POST /diagnostics/start` создаёт новую сессию (предыдущая незавершённая помечается `abandoned`). Это осознанное упрощение MVP; возобновление по серверному active-указателю — в ROADMAP.
+Клиент сохраняет `session_id` активной диагностики локально (DataStore), чтобы восстановить её после перезапуска приложения. Если `session_id` утерян, `POST /diagnostics/start` **возобновляет** активную неистёкшую сессию того же экзамена (тот же `id`, без списания квоты); если активной сессии нет — создаёт новую (списывая квоту) и возвращает её первый вопрос. Явный запрос другого экзамена/предмета закрывает старую активную сессию как `abandoned`. Истёкшая по таймеру сессия при `GET`/`start`/`answer` автоматически завершается (`time_limit`), результат строится по данным ответам.
 
 ### POST `/diagnostics/{session_id}/answer`
 
@@ -314,7 +316,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
 }
 ```
 
-После 10-го ответа (или истечения времени): `status="completed"`, `next_question=null`, `result=DiagnosticResult`. `is_correct` до завершения не возвращается. Повторный ответ на уже отвеченный вопрос → `409 diagnostic_already_answered`? (проще: текущий вопрос уже другой, поэтому `diagnostic_wrong_task`).
+После 10-го ответа, early stop (≥8 ответов, средняя confidence по ≥6 оценённым навыкам ≥0.78 → `stop_reason="confidence"`) или истечения времени (`stop_reason="time_limit"`): `status="completed"`, `next_question=null`, `result=DiagnosticResult`, `stop_reason`, `confidence`. `is_correct` до завершения не возвращается. Повторный ответ на уже отвеченный вопрос → `409 diagnostic_wrong_task`; после завершения — `409 diagnostic_already_completed`; истёкшее время — `409 diagnostic_expired`.
 
 ### GET `/diagnostics/{session_id}/result`
 
@@ -543,9 +545,89 @@ RAG-контекст является недоверенными данными:
 
 1. `POST /auth/register` → сохранить пару токенов, показать онбординг.
 2. `PUT /users/me/profile` → `{exam_type:"oge", subject_code:"math", target_score, daily_minutes, exam_date}`.
-3. `POST /diagnostics/start` → получить первый вопрос; для каждого ответа `POST /diagnostics/{id}/answer`; после 10-го получить `result` (или `GET /result`).
+3. `POST /diagnostics/start` → получить первый вопрос; для каждого ответа `POST /diagnostics/{id}/answer`; после 10-го ответа или early stop (`stop_reason="confidence"`, ≥8 ответов) получить `result` (или `GET /result`).
 4. `GET /study-plan` → показать план.
 5. `GET /tasks?exam_type=oge&subject_code=math&…` → каталог; `GET /tasks/{id}`.
 6. `POST /tutor/sessions` → приветствие; `POST .../messages` с `action:"message"` (ответы ученика), `action:"hint"`, `action:"explain"`; `POST .../rewind` — шаг назад.
 7. После `solved`/`solution_shown` → `GET /progress`; `GET /study-plan` (обновлён); `GET /users/me` (profile updated).
 8. `DELETE /users/me` — удаление аккаунта из настроек.
+
+## 11. Расширение 1.1 (v2) — сводка эндпоинтов
+
+Полные схемы, поля и правила — [`EXTENSION_SPEC.md`](EXTENSION_SPEC.md) §2–3. Ниже — карта маршрутов и ключевые контракты. Все пути — под `/api/v1`, кроме SPA `/admin` и (по контракту) webhook; аутентификация — `Authorization: Bearer <access_token>`, для `/admin/*` — **admin JWT**. Изменения существующих: `POST /auth/register {role?: "student"|"parent"}`; `UserOut.role`; `AttemptResult.verification`; `TutorMessageOut.verification`; `DiagnosticResult` (новые поля); `DiagnosticQuestionOut.skill`, `selection_reason?`; `ProgressOut.skills?`.
+
+### 11.1. Семья, история, уведомления
+
+| Метод и путь | Назначение |
+|---|---|
+| `GET /family/links` | Связи/запросы пользователя (родитель/ученик), статусы, разрешения |
+| `POST /family/link-requests` | Родитель создаёт запрос по email ученика (`pending_student`) |
+| `GET /family/link-requests` | Входящие запросы (ученик) / исходящие (родитель) |
+| `POST /family/link-requests/{link_id}/respond` | Ученик подтверждает/отклоняет (`accept: true|false`) |
+| `PATCH /family/links/{link_id}/permissions` | Родитель меняет `parental_permissions` |
+| `DELETE /family/links/{link_id}` | Отзыв связи (родитель или ученик); доступ немедленно пропадает |
+| `GET /family/children` | Дети родителя (только active + разрешения) |
+| `GET /family/children/{student_id}/overview` | Обзор ребёнка |
+| `.../progress`, `.../diagnostics`, `.../diagnostics/{session_id}`, `.../plan`, `.../history`, `.../history/{activity_type}/{item_id}`, `.../mistakes`, `.../report?days=30` | Разделы родительского кабинета; 404 для чужих, 403 без разрешения; `report` — basic/extended (FAMILY) |
+| `GET /history`, `GET /history/{activity_type}/{id}` | История ученика (`tutor_session|task_attempt|diagnostic`), фильтры/детали; `history_limited` |
+| `GET /mistakes`, `POST /mistakes/{id}/resolve` | Журнал ошибок и отметка «разобрано» |
+| `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | In-app уведомления |
+
+### 11.2. Обратная связь и поддержка
+
+| Метод и путь | Назначение |
+|---|---|
+| `POST /feedback`, `GET /feedback/mine` | Фидбек (`suggestion|bug|content|other`, rating 1..5); статусы `new|reviewed|archived` |
+| `POST /reviews`, `GET /reviews/mine`, `DELETE /reviews/{id}` | Отзыв (1..5 + текст), только свой; модерация `published|hidden` |
+| `POST /support/attachments` (multipart `file`), `GET /support/attachments/{id}` | Вложение (PNG/JPEG/WebP/PDF ≤5 МБ); только владелец/админ |
+| `POST /support/tickets`, `GET /support/tickets`, `GET /support/tickets/{id}` | Создать/список/деталь обращения; номер `ET-YYYY-NNNNNN` |
+| `POST /support/tickets/{id}/messages`, `POST /support/tickets/{id}/close` | Сообщение пользователя / закрыть свой тикет |
+| `POST /ai-reports {tutor_session_id, tutor_message_id, description?}`, `GET /ai-reports/mine` | Жалоба на сообщение тьютора → тикет + минимальный контекст + quality event; дубль → 409 |
+| `GET /support/meta` | Категории/статусы/лимиты поддержки |
+
+### 11.3. Биллинг
+
+| Метод и путь | Назначение |
+|---|---|
+| `GET /billing/plans?region=RU` | 3 плана, цены/лимиты/фичи, `is_current`, `pricing_configured`, `google_play_available` |
+| `GET /billing/subscription` | `effective_plan`, `source`, `subscription`, `entitlements`, `usage`, `history` |
+| `POST /billing/checkout {plan_code:"pro"|"family", period, region?}` | mock → подписка/платёж; google_play → `{requires_client_confirmation:true, product_id,...}`; free → 422; уже active → 409 |
+| `POST /billing/google-play/verify {product_id, purchase_token}` | Серверная проверка покупки → subscription/payment/статус |
+| `POST /billing/subscriptions/{id}/cancel {immediate?}`, `.../resume` | Отмена (по умолчанию в конце периода) / возобновление |
+| `POST /billing/restore {provider?, purchases?}` | Синхронизация покупок (Google Play) |
+| `GET /billing/payments` | История платежей владельца |
+| `POST /api/v1/billing/webhooks/google-play?token=<secret>` | RTDN; без JWT; secret constant-time; идемпотентность по `provider_event_id`; публичный путь под `/api/v1` |
+
+`402`-контракт (квоты/стоимость/история): единый конверт `{"error":{"code":"quota_exceeded"|"cost_limit_reached"|"history_expired","message":...,"details":{"metric","limit","period","used","resets_at","upgrade_required":true}}}`; `402` ≠ `429`.
+
+### 11.4. Администрирование (`/api/v1/admin`, admin JWT)
+
+| Группа | Маршруты |
+|---|---|
+| Auth | `POST /admin/auth/login`, `GET /admin/me` |
+| Обращения | `GET /admin/tickets`, `GET /admin/tickets/{id}`, `POST /admin/tickets/{id}/messages`, `PATCH /admin/tickets/{id}`, `GET /admin/tickets/export` |
+| Отзывы/фидбек | `GET /admin/reviews`, `PATCH /admin/reviews/{id}`, `GET /admin/reviews/export`; `GET /admin/feedback`, `PATCH /admin/feedback/{id}`, `GET /admin/feedback/export` |
+| AI-жалобы/качество | `GET /admin/ai-reports`, `GET /admin/ai-reports/{id}`, `PATCH /admin/ai-reports/{id}`, `.../export`; `GET /admin/quality-events`, `PATCH /admin/quality-events/{id}`, `.../export` |
+| Верификация | `GET /admin/verification/results?needs_review=&status=&task_id=`, `POST /admin/verification/results/{id}/review {is_correct, note}` |
+| Аналитика | `GET /admin/analytics/overview`, `GET /admin/analytics/economics?days=30`, `GET /admin/analytics/export?dataset=economics|users|tickets|payments&format=csv` |
+| Тарифы/подписки | `GET /admin/plans`, `PATCH /admin/plans/{code}`, `GET /admin/subscriptions`, `POST /admin/subscriptions/{id}/cancel|refund`, `POST /admin/billing/reconcile` |
+| Материалы | `GET /admin/materials/tasks`, `GET /admin/materials/tasks/{id}`, `PATCH /admin/materials/tasks/{id}`, `GET /admin/materials/verification-rules`, `PATCH /admin/materials/verification-rules/{id}`, `GET /admin/materials/skills` (read-only), `.../tasks/export` |
+| Аудит | `GET /admin/audit-logs` |
+
+### 11.5. Изменения существующих эндпоинтов
+
+- `POST /auth/register`: `role` = `student` (default) или `parent`; `admin` → 403/422; parent не проходит профиль ученика.
+- `GET /users/me` / `UserOut`: `role`.
+- `POST /tasks/{id}/attempts`, тьютор: `verification` (стандартизованный объект, VERIFICATION §5); `task_attempts.verification_method/confidence`.
+- `POST /diagnostics/start|answer`, `GET /diagnostics/{session_id}` и `GET /diagnostics/{session_id}/result`: `DiagnosticQuestionOut.skill`, `selection_reason`, `selection_strategy`; `DiagnosticState`/`DiagnosticAnswerResponse` получили `stop_reason`, `confidence`; результат — `overall_level`, `critical_gaps`, `skills`, `recommended_topic_order`, `recommended_sessions_per_week`, `stop_reason`, `confidence_label`, `readiness`, `basis`; квота на старте только для новой сессии (`402`), резюм активной квоту не списывает.
+- `GET /progress`: существующие поля сохранены без изменений; `skills[]` (агрегат `skill_mastery`) возвращается в родительском `GET /family/children/{student_id}/progress`, а детальный разрез по навыкам — в результате диагностики (`DiagnosticResult.skills`). Для собственного прогресса ученика `GET /progress` поле `skills` не отдаёт (осознанно, вне объёма 1.1).
+- `GET /tutor/sessions/{id}`: сообщения с `verification`, `model`, `prompt_version`; для приветствия/вопросов — `null`/`ai_generated`.
+- `GET /readyz`: может отражать `billing_configured`/`ai_configured`; формат checks — сверить с OpenAPI.
+
+### 11.6. Ошибки и коды v2
+
+Помимо v1: `401/403` — admin/role (`role_forbidden`, `permission_denied`); `404` — чужие/непривязанные объекты (не раскрывать существование); `409` — `subscription_exists`, дубликат тикета/жалобы, конфликт состояния; `422` — валидация; `429` — дневные лимиты обратной связи/поддержки/rate limit (`Retry-After`); `402` — квоты/стоимость/история; `503 billing_not_configured`; `413` — слишком большое вложение (или 422 по коду); `500` — без внутренних деталей.
+
+### 11.7. Статус OpenAPI
+
+`docs/openapi.json` должен быть перегенерирован после подключения v2-роутеров и использоваться для Android DTO/клиентов. До перегенерации файл может не содержать v2-эндпоинтов; источник истины на время интеграции — `EXTENSION_SPEC.md` и код `api/v1/*`. Ответственный — lead; отметка о факте — в TESTING §9.

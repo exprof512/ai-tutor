@@ -72,10 +72,12 @@ import ru.examtutor.domain.model.AppResult
 import ru.examtutor.domain.model.DiagnosticStatus
 import ru.examtutor.domain.model.ExamType
 import ru.examtutor.domain.model.Profile
+import ru.examtutor.domain.model.QuotaInfo
 import ru.examtutor.domain.repository.AuthRepository
 import ru.examtutor.domain.repository.DiagnosticRepository
 import ru.examtutor.feature.components.AppErrorView
 import ru.examtutor.feature.components.AppInlineError
+import ru.examtutor.feature.components.QuotaInfoBanner
 import ru.examtutor.feature.components.FullScreenLoading
 import javax.inject.Inject
 
@@ -87,6 +89,7 @@ data class DiagnosticIntroState(
     val completedSessionId: String? = null,
     val loadError: AppError? = null,
     val startError: String? = null,
+    val startQuota: QuotaInfo? = null,
     val startedSessionId: String? = null,
     val needProfile: Boolean = false,
 )
@@ -183,7 +186,7 @@ class DiagnosticIntroViewModel @Inject constructor(
             return
         }
         if (!forceNew && current.activeSessionId != null) return
-        _state.update { it.copy(starting = true, startError = null) }
+        _state.update { it.copy(starting = true, startError = null, startQuota = null) }
         viewModelScope.launch {
             when (val result = diagnosticRepository.start(profile.examType, profile.subjectCode)) {
                 is AppResult.Success -> {
@@ -199,11 +202,15 @@ class DiagnosticIntroViewModel @Inject constructor(
                 is AppResult.Failure -> {
                     val error = result.error
                     val profileRequired = error is AppError.Api && error.code == "profile_required"
+                    val quota = (error as? AppError.Api)?.quota?.takeIf {
+                        error.code == "quota_exceeded" || error.code == "cost_limit_reached" || it.upgradeRequired
+                    }
                     _state.update {
                         it.copy(
                             starting = false,
                             needProfile = profileRequired,
                             startError = if (profileRequired) null else error.userMessage,
+                            startQuota = quota,
                         )
                     }
                 }
@@ -227,6 +234,7 @@ fun DiagnosticIntroScreen(
     onStarted: (String) -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenGoal: (ExamType) -> Unit,
+    onOpenBilling: () -> Unit = {},
 ) {
     val vm: DiagnosticIntroViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -376,7 +384,10 @@ fun DiagnosticIntroScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    if (state.startError != null) {
+                    if (state.startQuota != null) {
+                        Spacer(Modifier.height(Space.x3))
+                        QuotaInfoBanner(quota = state.startQuota, onUpgrade = onOpenBilling, modifier = Modifier.fillMaxWidth())
+                    } else if (state.startError != null) {
                         Spacer(Modifier.height(Space.x3))
                         AppInlineError(
                             message = state.startError.orEmpty(),

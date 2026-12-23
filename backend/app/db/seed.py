@@ -16,7 +16,10 @@ task_answers/task_sources и rag_documents/rag_chunks. Эмбеддинги и Q
 from __future__ import annotations
 
 import hashlib
+import importlib
+import inspect
 import json
+import logging
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -42,6 +45,22 @@ from app.models import (
 
 TASK_NAMESPACE = uuid.NAMESPACE_URL
 RAG_NAMESPACE = uuid.NAMESPACE_URL
+
+logger = logging.getLogger(__name__)
+
+# Extension v2: необязательные сидеры, которые вызываются из seed_all,
+# если соответствующий модуль уже существует. Каждый сидер обязан быть
+# идемпотентным, принимать AsyncSession и НЕ коммитить (только flush) —
+# коммитом управляет seed_all. Возвращаемое значение сохраняется в
+# SeedReport.extensions. Ошибки не роняют основной сид контента: они
+# записываются в report.warnings и лог (частичные изменения откатываются
+# до savepoint).
+OPTIONAL_EXTENSION_SEEDERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("scripts.seed_billing", ("seed_billing", "seed_plans")),
+    ("scripts.seed_skills", ("seed_skills",)),
+    ("scripts.seed_verification_rules", ("seed_verification_rules", "seed_verification")),
+    ("scripts.seed_admin", ("seed_admin",)),
+)
 
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TOPIC_CODE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -103,6 +122,7 @@ class SeedReport:
     rag_documents: int = 0
     rag_chunks: int = 0
     skipped_rag: bool = False
+    extensions: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -651,14 +671,59 @@ async def _seed_rag(db: AsyncSession, content_dir: Path, report: SeedReport) -> 
         await db.flush()
 
 
+async def _seed_optional_extensions(db: AsyncSession, report: SeedReport) -> None:
+    """Вызвать доступные сидеры Extension v2 (billing/skills/verification/admin).
+
+    Импорт и выполнение каждого хука изолированы: отсутствующий модуль —
+    это нормально (warning), а ошибка сидера откатывается до savepoint,
+    попадает в warning/лог и не мешает основному сиду контента.
+    """
+    for module_name, function_names in OPTIONAL_EXTENSION_SEEDERS:
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError as exc:
+            report.warnings.append(f"{module_name}: сидер недоступен ({exc}).")
+            continue
+        seed_function = next(
+            (
+                candidate
+                for name in function_names
+                if callable(candidate := getattr(module, name, None))
+            ),
+            None,
+        )
+        if seed_function is None:
+            report.warnings.append(
+                f"{module_name}: не найдена функция сидера ({', '.join(function_names)})."
+            )
+            continue
+        try:
+            async with db.begin_nested():
+                result = seed_function(db)
+                if inspect.isawaitable(result):
+                    result = await result
+            report.extensions[module_name] = result if result is not None else "ok"
+        except Exception as exc:  # noqa: BLE001 - необязательный хук не должен ронять seed_all
+            logger.warning(
+                "optional_seed_failed",
+                extra={"event": "optional_seed_failed", "seeder": module_name, "error": type(exc).__name__},
+            )
+            report.warnings.append(f"{module_name}: ошибка сидера ({type(exc).__name__}: {exc}).")
+
+
 async def seed_all(
     db: AsyncSession,
     content_dir: str | Path | None = None,
     *,
     include_rag: bool = True,
+    include_extensions: bool = True,
     commit: bool = True,
 ) -> SeedReport:
-    """Идемпотентно загрузить контент. Возвращает счётчики."""
+    """Идемпотентно загрузить контент и доступные Extension v2-сидеры.
+
+    ``include_extensions=False`` позволяет засеять только базовый контент.
+    Возвращает счётчики и предупреждения (``report.warnings``).
+    """
     directory = Path(content_dir) if content_dir is not None else get_settings().content_path()
     report = SeedReport()
     await _seed_catalog(db, report)
@@ -667,6 +732,8 @@ async def seed_all(
         await _seed_rag(db, directory, report)
     else:
         report.skipped_rag = True
+    if include_extensions:
+        await _seed_optional_extensions(db, report)
     if commit:
         await db.commit()
     else:

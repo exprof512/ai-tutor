@@ -56,6 +56,8 @@ import ru.examtutor.core.design.EtLinearProgress
 import ru.examtutor.core.design.EtTopBar
 import ru.examtutor.core.design.ExamCard
 import ru.examtutor.core.design.ExamTheme
+import ru.examtutor.core.design.NoticeBanner
+import ru.examtutor.core.design.NoticeTone
 import ru.examtutor.core.design.PillTag
 import ru.examtutor.core.design.PrimaryButton
 import ru.examtutor.core.design.ProgressRing
@@ -64,9 +66,13 @@ import ru.examtutor.core.design.SectionTitle
 import ru.examtutor.core.design.Space
 import ru.examtutor.domain.model.AppError
 import ru.examtutor.domain.model.AppResult
+import ru.examtutor.domain.model.CriticalGap
 import ru.examtutor.domain.model.DiagnosticGap
 import ru.examtutor.domain.model.DiagnosticResult
+import ru.examtutor.domain.model.DiagnosticSkillMastery
+import ru.examtutor.domain.model.DiagnosticText
 import ru.examtutor.domain.model.MasteryStatus
+import ru.examtutor.domain.model.RecommendedTopic
 import ru.examtutor.domain.model.TopicMastery
 import ru.examtutor.domain.repository.DiagnosticRepository
 import ru.examtutor.domain.util.AnswerUtils
@@ -203,6 +209,7 @@ private fun DiagnosticResultContent(
         "high" -> "высокая"
         else -> null
     }
+    val confidenceShown = result.confidenceLabel?.takeIf { it.isNotBlank() } ?: confidenceText
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -279,9 +286,9 @@ private fun DiagnosticResultContent(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.heroOnMuted,
                             )
-                            if (confidenceText != null) {
+                            if (confidenceShown != null) {
                                 Text(
-                                    text = "Уверенность оценки: $confidenceText",
+                                    text = "Уверенность оценки: $confidenceShown",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.heroOnMuted,
                                 )
@@ -297,6 +304,11 @@ private fun DiagnosticResultContent(
                         color = colors.heroOnMuted,
                     )
                 }
+            }
+
+            DiagnosticText.stopReason(result.stopReason)?.let { reason ->
+                Spacer(Modifier.height(Space.x4))
+                NoticeBanner(text = reason, tone = NoticeTone.INFO)
             }
 
             if (result.summary.isNotBlank()) {
@@ -407,6 +419,63 @@ private fun DiagnosticResultContent(
                     result.topics.forEachIndexed { index, topic ->
                         ResultTopicRow(topic, index != 0)
                     }
+                }
+            }
+
+            if (result.criticalGaps.isNotEmpty()) {
+                Spacer(Modifier.height(Space.x6))
+                SectionTitle(title = "Критические пробелы", overline = "Навыки, без которых сложно двигаться дальше")
+                Spacer(Modifier.height(Space.x3))
+                result.criticalGaps.forEach { gap ->
+                    CriticalGapResultCard(gap)
+                    Spacer(Modifier.height(Space.x2))
+                }
+            }
+
+            if (result.recommendedTopicOrder.isNotEmpty()) {
+                Spacer(Modifier.height(Space.x6))
+                SectionTitle(title = "Рекомендуемый порядок тем", overline = "С чего начать и что дальше")
+                Spacer(Modifier.height(Space.x3))
+                ExamCard(modifier = Modifier.fillMaxWidth()) {
+                    result.recommendedTopicOrder.forEachIndexed { index, topic ->
+                        if (index > 0) Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.Top) {
+                            Text(
+                                text = "${index + 1}.",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primary,
+                                modifier = Modifier.width(24.dp),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(text = topic.title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                                Text(
+                                    text = buildString {
+                                        append("освоено ${topic.masteryPercent}%")
+                                        if (topic.estimatedMinutes > 0) append(" · примерно ${topic.estimatedMinutes} мин")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (result.recommendedSessionsPerWeek != null || result.skills.isNotEmpty()) {
+                Spacer(Modifier.height(Space.x6))
+                SectionTitle(title = "Навыки", overline = "Точечная оценка")
+                Spacer(Modifier.height(Space.x3))
+                result.recommendedSessionsPerWeek?.let { sessions ->
+                    NoticeBanner(
+                        text = "Рекомендуемый темп: $sessions ${ReadinessText.plural(sessions, "занятие", "занятия", "занятий")} в неделю. Это ориентир, а не жёсткий график.",
+                        tone = NoticeTone.INFO,
+                    )
+                    Spacer(Modifier.height(Space.x3))
+                }
+                result.skills.forEach { skill ->
+                    SkillResultRow(skill)
+                    Spacer(Modifier.height(Space.x2))
                 }
             }
 
@@ -552,6 +621,110 @@ private fun ResultTopicRow(topic: TopicMastery, dividerAbove: Boolean) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "Верно ${topic.correct} из ${topic.attempts} ${ReadinessText.plural(topic.attempts, "попытки", "попыток", "попыток")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CriticalGapResultCard(gap: CriticalGap) {
+    val colors = ExamTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = gap.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.onSurface,
+                    )
+                    if (gap.topicTitle.isNotBlank()) {
+                        Text(
+                            text = "Тема: ${gap.topicTitle}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                PillTag(
+                    text = "освоено ${(gap.mastery * 100).toInt()}%",
+                    containerColor = colors.accentContainer,
+                    contentColor = colors.onAccentContainer,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            EtLinearProgress(progress = gap.mastery.toFloat().coerceIn(0f, 1f), color = colors.accent, height = 6.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = DiagnosticText.gapRecommendation(gap),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+            if (gap.confidence > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Уверенность оценки навыка: ${(gap.confidence * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkillResultRow(skill: DiagnosticSkillMastery) {
+    val colors = ExamTheme.colors
+    val (container, content) = when (skill.status) {
+        "strong" -> colors.successContainer to colors.onSuccessContainer
+        "developing" -> colors.primaryContainer to colors.onPrimaryContainer
+        "weak" -> colors.accentContainer to colors.onAccentContainer
+        else -> colors.surfaceVariant to colors.onSurfaceVariant
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(text = skill.title.ifBlank { skill.skillCode }, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                    if (skill.topicTitle.isNotBlank()) {
+                        Text(text = skill.topicTitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                PillTag(
+                    text = "${skill.masteryPercent}% · ${skill.statusLabel}",
+                    containerColor = container,
+                    contentColor = content,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            EtLinearProgress(
+                progress = skill.mastery.toFloat().coerceIn(0f, 1f),
+                color = when (skill.status) {
+                    "strong" -> colors.success
+                    "developing" -> colors.primary
+                    "weak" -> colors.accent
+                    else -> colors.muted
+                },
+                height = 6.dp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Уверенность оценки: ${skill.confidencePercent}% · попыток: ${skill.attempts}" +
+                    if (skill.isPrerequisite) " · базовый навык" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )

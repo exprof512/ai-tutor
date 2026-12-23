@@ -1,6 +1,6 @@
-# Тестирование и приёмка MVP
+# Тестирование и приёмка: MVP и расширение 1.1
 
-Дата прогона: **2026-12-23**. Окружение: Windows 11 x64, PostgreSQL 16 через pgserver (локально), Qdrant embedded, AI `scripted`, Android Emulator API 35 (`emulator-5556`, AVD-копия `examTutorLead`), Android 15, 1080×2400. Docker и ключ DeepSeek отсутствуют (см. ENVIRONMENT).
+Дата прогона MVP: **2026-12-23**. Окружение: Windows 11 x64, PostgreSQL 16 через pgserver (локально), Qdrant embedded, AI `scripted`, Android Emulator API 35 (`emulator-5556`, AVD-копия `examTutorLead`), Android 15, 1080×2400. На момент MVP Docker и ключ DeepSeek отсутствовали. **Обновление 2026-12-23:** live DeepSeek smoke выполнен; Docker Desktop установлен; расширение 1.1 реализуется/проверяется — его статус и доказательства ведутся в **§9** (не смешивать с MVP-результатами §1–8).
 
 ## 1. Итоговая сводка
 
@@ -12,8 +12,9 @@
 | Android UI на эмуляторе | **Основной сценарий пройден вручную/через adb** | 14 скриншотов в [`docs/assets/`](assets/); см. §4 |
 | Android unit-тесты (domain) | **13 passed, 0 failures** | `android/domain/src/test/.../RulesTest.kt`; `:domain:test` BUILD SUCCESSFUL |
 | RAG: fastembed retrieval | **Проверен** (отдельный прогон) | similarity 0.743 / 0.294 / 0.448; `/rag/search` на живом backend вернул официальный чанк |
-| Инфраструктура | **PASS статически** (109 checks, 0 ошибок, 3 предупреждения) | `scripts/validate_infra.py`; `docker compose up` **не запускался** |
-| DeepSeek live | **Не проверялось** (нет ключа, деньги без согласования не тратятся) | mock-тесты; `scripts/smoke_ai.py` для post-key проверки |
+| Инфраструктура | **PASS статически** (109 checks, 0 ошибок, 3 предупреждения) — на момент MVP | `scripts/validate_infra.py`; `docker compose up` тогда **не запускался**; обновление — §9 |
+| DeepSeek live smoke | **OK** (обновлено 2026-12-23): `deepseek-flash`, evaluator, 2335 токенов, ≈$0.0007743, 1.239 с | `data/logs/deepseek-live-smoke.log`; **один вызов**, не полный E2E — §9 |
+| Расширение 1.1 (v2) | **В работе / не подтверждено** | §9: backend/Android тесты, E2E v2, Docker, live, verification, billing, admin; счётчики — только из логов |
 | Независимый security-аудит / Android QA | **Не завершены** (субагенты остановлены лимитом квоты провайдера) | ручные проверки ниже; см. §7 |
 
 ## 2. Backend: 137 passed
@@ -154,3 +155,119 @@ cd android
 ## 8. Воспроизведение
 
 См. README, [ENVIRONMENT.md](ENVIRONMENT.md), [RUNBOOK.md](RUNBOOK.md). Артефакты: `dist/Examtutor-debug.apk`, `docs/assets/*.png`, `qa/android/screens/*.png`, `data/logs/lead-*.log`, `data/logs/lead-smoke-final.log`, `data/pg_server.json` (локальный DSN, не секрет), `docs/openapi.json` (экспортирован из живого backend, 72 КБ).
+
+## 9. Расширение (v2) — финальная приёмка 2026-12-23
+
+Раздел заполнен по фактическим прогонам после завершения параллельной реализации. Baseline MVP (разделы 1–8) остаётся в силе.
+
+### 9.1. Итоговая сводка v2
+
+| Проверка | Результат | Доказательство |
+|---|---|---|
+| Backend pytest (baseline + v2) | **330 passed, 0 failed, 0 errors, 80.05 s** | `data/logs/pytest-final-v2b.log`; запуск `backend\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_lead_v2` (полный доступ к temp в DSH) |
+| Baseline HTTP E2E (MVP-регрессия) | **ALL PASS** | `data/logs/smoke-e2e-baseline-docker.log` — прогон на Docker Compose |
+| Расширенный HTTP E2E (`scripts/smoke_e2e_v2.py`) | **ALL PASS (v2)** — 110+ проверок | `data/logs/smoke-e2e-v2-final.log` (host :8000, Docker PostgreSQL/Qdrant) и `data/logs/smoke-e2e-v2-docker-final.log` (Docker Compose backend после пересоздания из финального образа); оба зелёные |
+| Live DeepSeek | **Проверен в реальном E2E**: 27 вызовов, 83 785 prompt + 5 544 completion токенов, **≈$0.015644** суммарно | `data/logs/deepseek-live-smoke.log`, `smoke-e2e-v2-*.log`, `ai_usage_logs`; модель `deepseek-flash`, prompt `1.0.0`; ключ не логируется |
+| Docker Compose | **Работает** (включая пересоздание backend из финального образа): postgres/redis/qdrant/backend healthy; `/readyz` → DB=true, Redis=true, Qdrant=true, AI configured=true; данные/тома сохранились | `docker compose --env-file .env.docker ps`; логи контейнера; см. §9.3 |
+| Миграции/seed | `0001 → 0002_extension_v2`; 53 таблицы (52 модели + alembic_version); 31 задание, 37 skill_nodes, 51 task_skill_links (31 primary + 20 secondary), 7 verification rules, 3 плана, admin | Применено на Docker PostgreSQL 16; seed идемпотентен (повторный запуск: 0 созданных) |
+| Verification Engine | **104 passed**; x²−5x+6=0 проверяется программно, alt-форма принята, неполный набор отклонён, conflict → quality event, manual review | `tests/test_verification.py`; E2E-проверки quadratic + admin manual review |
+| Billing | **28 passed**; mock checkout PRO/FAMILY, entitlements, cancel/resume/restore/refund/reconcile, платёж+возврат, экономика; Google Play — только моки | `tests/test_billing.py`; E2E billing-блок; реальный Play не проверялся |
+| Family/history | **17 passed**; E2E: привязка только после согласия ученика, foreign 404, скрытие истории 403, revoke → 404, повторная заявка | `tests/test_family_history.py`; `smoke-e2e-v2-final.log` |
+| Feedback/Admin/RBAC | **12 passed** (включая 20+ RBAC-отказов, SPA served/CSP, CSV); E2E: тикет→ответ→статус→уведомление, AI-report с авто-контекстом, review/feedback, manual review, audit, economics | `tests/test_feedback_admin.py`; `smoke-e2e-v2-final.log`; `node --check admin_web/app.js` |
+| Android v2 | см. §9.4 | APK/скриншоты/UI-прогон |
+| Независимый security-аудит / pentest | **не проводился** | только ручные/авто проверки; см. §9.5 |
+
+**Детализация pytest по файлам:** baseline 137; `test_extension_schema.py` 9; `test_family_history.py` 17; `test_billing.py` 28; `test_diagnostic_engine.py` 23; `test_verification.py` 104; `test_feedback_admin.py` 12 → **330**. Два старых `test_rag_core` с `tmp_path` в песочнице падали из-за ACL временных каталогов; при полном доступе и чистом `--basetemp` в финальном прогоне **оба прошли** (330 passed, без исключений).
+
+### 9.2. E2E v2 — что именно проверено (Docker Compose, live DeepSeek)
+
+Сценарий `scripts/smoke_e2e_v2.py` (новые уникальные пользователи на каждый запуск) — **RESULT: ALL PASS**:
+
+1. **Семья и согласие.** Регистрация student и parent (роль в ответе); parent не может сохранить профиль ученика (403); admin self-register → 422; parent отправляет запрос по email (201); ученик видит входящий запрос; до согласия parent не видит ребёнка (404), parent не может сам принять запрос; ученик принимает → active; parent видит ребёнка, overview/diagnostics/plan/mistakes/report; чужой parent → 404; скрытие истории учеником → 403 `permission_denied`, включение → снова видно; отзыв связи учеником → 204 и немедленный 404; после отзыва parent может отправить новую заявку.
+2. **Адаптивная диагностика.** Student A: 8 ответов (early stop по confidence), 2 намеренные ошибки; Student B (all wrong): 8 ответов; **последовательности заданий различаются** (A: numbers-02, geometry-01, geometry-02, functions-01, …; B: geometry-01, numbers-02, numbers-01, algebra-01, …); отчёт содержит `overall_level`, `strengths`, `weaknesses`, `critical_gaps`, `skills`, `recommended_topic_order`, `recommended_sessions_per_week`, `stop_reason`, `confidence`; нет прогноза экзаменационного балла; all-wrong даёт weaknesses/critical gaps; второй `POST /diagnostics/start` на FREE → **402 `quota_exceeded`** с friendly-сообщением/upgrade; после PRO диагностика снова доступна (201). Одиночные ошибки не объявляются «слабой темой» (weaknesses пуст — педагогически корректно; слабые темы появляются при устойчивых ошибках).
+3. **AI-тьютор live DeepSeek.** welcome → неверный ответ «2» → «Подсказка» → «Объясни» → верный «1.4» → `solved`, progress 100; сообщения сохраняют `provider=deepseek`, `model=deepseek-flash`, `prompt_version=1.0.0`; у welcome/оценки/подсказки/объяснения/решения есть `verification`; подсказка помечена как проверенный источник (`rule_based`), объяснение AI — не 100%; `solved` model/prompt/verification присутствуют. Квота AI и cost guard подключены в `create_session`/`post_tutor_message` (check + consume); исчерпание AI-квоты на HTTP-уровне в E2E не гонялось (дорого по live-вызовам) — покрыто unit-тестами billing и проверкой usage/лимитов после апгрейда.
+4. **История и родительский доступ.** Parent history list (FREE: 7 дней, `history_limited` при обрезке); фильтр `activity_type=tutor`/`task_attempt`, поиск `q`, фильтр `result=correct`; detail tutor-сессии: 9 сообщений в хронологии (user/assistant), 2 попытки, подсказка, verification, модель/промпт, источники, длительность; parent открывает диалог; при выключенной истории — 403; student mistakes 200. UNIT-тесты дополнительно покрывают все фильтры (subject/date/topic/result/type), 402 `history_expired` для старых записей, 404 чужих.
+5. **Обратная связь и поддержка.** AI-report из сообщения тьютора → 201, авто-тикет `ET-2026-…` с контекстом (message_text/sources/model/prompt_version/message_created_at), виден в `/ai-reports/mine` и `/support/tickets`; деталь тикета содержит `ai_report`; app review 5★ + feedback suggestion созданы; пользователь видит свои; поддержка: тикет с номером, ответ пользователя, ответ админа, статус `resolved`, пользователь видит ответ и статус, получает notification `ticket_reply`; админ видит очереди, модерирует отзыв (hidden→published), обрабатывает feedback и AI-жалобу; CSV-экспорт тикетов; quality events (2: `other` от user_report + `verification_conflict`); manual verification review; audit log; economics/overview; материалы.
+6. **Тарифы и биллинг.** 3 плана (free/pro/family), цены `null` (placeholder, не выдуманы); FREE → PRO mock checkout (trial 7 дней) → effective plan pro, лимиты выросли (AI/day 300, diagnostics/month 20, catalog/day 200, history_days 180), usage-счётчики; cancel at period end → cancel_at_period_end=true; resume → false; restore 200; parent → FAMILY → отчёт extended=true с dynamics/comparison; админ меняет `trial_days` без кода → свежий пользователь оформляет PRO с реальным succeeded-платежом (mock, сумма 0 при null-цене) → платёж в истории → админ-возврат → план free, платёж refunded → админ возвращает trial_days=7; reconcile 200. Реальный Google Play не проверялся (нет Play Console/service account); verify/webhook/refund покрыты mock-тестами в `test_billing.py`.
+7. **Verification.** `oge-quadratic-roots` («x²−5x+6=0», эталон «2;3»): ответ `x=2; x=3` принят как корректный через **программную проверку SymPy** (`verification_method=programmatic`, `verification_level=2`, is_correct=true) с override эталонного чекера; неполный набор `2` отклонён; объект содержит раздельные `dimensions.answer_correctness/explanation_quality/criteria_compliance`; `verification_conflict` попал в quality events и админку; manual review переводит результат в `manual_review`; предупреждения/конфликты не маскируются под «100% проверено».
+8. **Админка.** Вход по `ADMIN_*` → `/admin/me`; student JWT → 401/403 на admin API; тикеты/фильтры/ответ/статус; отзывы/фидбек/AI-жалобы/quality events/верификация/материалы/аналитика/аудит/CSV; `GET /admin/` + CSP + JS/CSS 200; RBAC по ролям (superadmin/support/analyst/content_manager) реализован и покрыт 20+ тестами отказов; **браузерный клик-тест SPA не выполнялся** (проверены HTTP-выдача, CSP, `node --check`, API-эндпоинты).
+9. **Docker Compose.** `postgres:16-alpine`, `redis:7-alpine`, `qdrant/qdrant:latest`, `exam-tutor-backend:local` — все healthy; `/readyz` → `database=true, redis=true, qdrant=true, ai_configured=true`; entrypoint: ожидание PostgreSQL → `alembic upgrade head` (0001→0002) → seed (31 tasks и расширения) → RAG ingest fastembed (52 points, 6 documents) → uvicorn; `/admin/` доступна; данные/пользователи сохраняются в volume; порт 8000, Qdrant 127.0.0.1:6334, PostgreSQL 127.0.0.1:55433 (локальный `.env.docker`, gitignored; пример — `.env.docker.example`).
+10. **Android v2** — см. §9.4.
+
+### 9.3. Docker — фактические детали
+
+- CLI: `C:\Users\expro\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe` (Docker 29.10.2, Compose v5.8.1); из DSH-песочницы нужен доступ к named pipe вне ограничений.
+- Команды: `docker compose --env-file .env.docker build backend`; `docker compose --env-file .env.docker up -d`; `.env.docker` (gitignored) содержит сгенерированные localhost-пароли, `ADMIN_*`, `BACKEND_PORT=8000`; `.env` (gitignored) даёт `DEEPSEEK_API_KEY`; реальные секреты не в git.
+- В образ добавлены `admin_web/` и `/app/data/uploads` (volume `uploads`); `UPLOAD_DIR=/app/data/uploads`.
+- RAG: в контейнере fastembed `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384) скачался (~1.5 мин), ingest: `documents=6, chunks=52, qdrant points=52`. Это production-like путь (fastembed, не hash).
+- После запуска Docker backend на :8000 на нём прогнаны baseline E2E и v2 E2E — оба ALL PASS; `ai_usage_logs` в Docker DB: 27 вызовов DeepSeek на момент сбора (≈$0.0156), 15 tutor-сообщений с model/prompt/verification.
+- Журнал/логи: `docker compose logs backend`; локальные копии логов — `data/logs/` (docker-*, smoke-e2e-*).
+
+### 9.4. Android v2 — фактические артефакты и проверка
+
+**APK:** `dist/Examtutor-debug.apk` — **21 310 725 байт**, 2026-12-23 16:36:37, финальная пересборка `assembleDebug` (1м59с) после полировки verification-карточки и billing-текстов; установлен на `emulator-5556`, холодный запуск успешен, восстановлен экран подписок. Предыдущая проверенная сборка — 21 078 718 байт (15:53); на ней выполнен весь UI-прогон ниже.
+
+**Unit-тесты Android:** `:domain:test` → **29 passed, 0 failed** (16 новых `ExtensionRulesTest` + 13 `RulesTest`; JUnit XML: 16+13, failures=0, errors=0), лог `data/logs/lead-domain-test-v2.log`.
+
+**Проверено через UI на эмуляторе (Android 15, 1080×2400; сборка 15:53 против Docker backend :8000 с live DeepSeek):**
+- **Student:** регистрация «Я ученик» → онбординг → профиль; диагностика (интро/вопрос с таймером, выход); неверная попытка `oge-practice-01` → «Пока неверно» + verification-карточка; AI-тьютор: live DeepSeek welcome → неверный ответ → подсказка, verification/model/prompt, «Сообщить об ошибке»; **диалог предпросмотра AI-жалобы** (точный текст ответа, источники, модель, версия промпта, время, ID задания/сессии) → отправка → создано обращение `ET-2026-000007`; история занятий (список, фильтры, поиск) → деталь tutor-сессии с хронологией, сообщениями, источниками, model/prompt, попытками; «Мои ошибки» (1 открытая, действия); «Обратная связь»: тикет из AI-жалобы, деталь с AI-контекстом и формой ответа; 5★ отзыв и идея отправлены.
+- **Parent:** регистрация «Я родитель» → пустой кабинет + 4-вкладки; добавление ребёнка по email → pending; у ученика баннер на Home и заявка в Profile с переключателем истории → принятие → связанный родитель, переключатель истории, отзыв; parent Home: карточка ребёнка, непрочитанное, уведомление «Привязка подтверждена»; обзор ребёнка; история ребёнка; деталь истории (без кнопки AI-жалобы, CTA в поддержку, полный диалог); отчёт (readiness/статистика/рекомендации; extended для FAMILY подтверждён E2E); Profile: семья + подтверждение отзыва → привязка удалена (`v2-27/28`).
+- **Billing (общий composable, проверен из parent-вкладки):** планы/возможности/лимиты/«Цена не настроена»/7-дневный trial; mock checkout PRO → usage 300/20/200; cancel → resume; история подписок; пустая история платежей; restore; success-состояния (`v2-29…34`).
+- **Наблюдения:** после revoke родитель теряет доступ; при попытке открыть скрытую историю UI показывает понятную ошибку (backend 403 проверен E2E). Backend-багов/DTO-несоответствий в пройденных путях не обнаружено.
+
+**Скриншоты:** `qa/android/screens/v2-*.png` — **35**; лучшие **25** — в [docs/assets/](assets/) (`v2-02…v2-34`); список/сырые UI-дампы/helper’ы — `qa/android/ext/README.md`. В README добавлены student- и parent-подборки.
+
+**НЕ проверено на устройстве (честно):**
+- Визуально после финальной пересборки (16:36): новый красный badge «Ответ неверный · Проверено по эталонному ответу · 95%» и дедуплицированные строки verification-карточки; AI preview dedupe; billing-тексты free-plan — проверены только сборка/установка/запуск/восстановленный billing-экран, не полный пересмотр экранов.
+- Полный цикл hint → explain → correct в UI (в UI пройдены welcome → wrong → hint; hint/explain/solved проверены в API E2E и ранее в MVP).
+- Завершение диагностики и новые поля результата (critical gaps/темы/занятия в неделю) в UI — диагностика запускалась, но результат не открывался; backend/E2E проверены.
+- 403-состояние после выключения истории в UI; удаление отзыва; отправка ответа в тикет и закрытие; resolve ошибки тапом; отдельный student-маршрут подписки из Profile (тот же composable проверен у parent); Google Play notice; 402 quota CTA; светлая тема и крупный шрифт для новых экранов; landscape/process death/TalkBack.
+- Тестовые аккаунты: `ext.student.2312@example.com / Student12345`, `ext.parent.2312@example.com / Parent12345` (dev Docker DB; привязка в конце отозвана; тариф parent — тестовый, мог измениться при финальных тапах).
+- Эмулятор после прогона оставлен на лаунчере.
+
+### 9.5. Безопасность и честные ограничения v2
+
+Подтверждено кодом/тестами/E2E:
+- RBAC админки enforced и покрыт тестами; student JWT не принимается admin API; audit пишет мутации и отказы.
+- Parent access: только active-связь; подтверждение ученика; 404 для чужих; 403 при скрытой истории; revoke немедленно; ученик видит связь и управляет доступом; consent-поля/события сохраняются.
+- Admin auth: отдельный JWT `admin_access`/scope, TTL 8 ч; неактивный админ отклоняется; проверка роли из БД.
+- Загрузки: magic/тип/размер (5 МБ×3), чужой attachment → 404, файлы вне webroot; webhook secret + идемпотентность; purchase token не логируется; Google Play без credentials → 503 `billing_not_configured`, без имитации.
+- Prompt-injection в жалобах/тикетах обрабатывается как данные (тесты sanitization/guard); CSV-экранирование; SPA экранирует текст; CSP `default-src 'self'`; внешних CDN нет.
+- Квоты и 402: diagnostics (E2E), catalog/AI (unit + подключены в роутах); cost guard по плану; 402 не 500.
+- `.env`/`.env.docker` не в git; APK/SPA не содержат ключей; `docs/openapi.json` будет перегенерирован после финальной сборки.
+
+Не подтверждено / ограничения:
+- **Независимый security-аудит/pentest не проводился** (субагенты security/QA не запускались в этой итерации из-за лимита; ручная приёмка + тесты). 2FA, маскирование PII в админке, антифрод-платежи, нагрузочное тестирование, пентест не делались.
+- **Реальный Google Play Billing/RTDN** не проверялся (нет Play Console, service account, подписи release). Код провайдера и unit-тесты с моками есть; без `google-auth` verify вернёт 503.
+- **Браузерный E2E админ-SPA** не выполнялся; проверены сервер, CSP, JS-синтаксис и все API.
+- **Исчерпание AI-квоты на живом HTTP** не гонялось; unit-тесты consume/402/cost guard есть; в E2E проверена диагностическая квота и снятие лимитов после PRO.
+- **Откат skill_mastery/калибровок при rewind** не реализован (накопительные; knowledge_map/attempts откатываются). Риск для 1.3.
+- `users.role` CHECK допускает legacy `admin`, хотя регистрация admin запрещена, а панель использует `admin_users`; это осознанная совместимость, не публичный путь.
+- Реальные цены не заданы (placeholder null); Google Play product IDs — конфигурация; тарифы/лимиты меняются через админку/БД.
+- Android: см. §9.4; полный охват всех экранов и accessibility/landscape не гарантируется.
+- Юридическая экспертиза (152-ФЗ, согласие законного представителя для <14 лет, возрастная маркировка, оферта/политика ПДн) не проводилась; согласия в приложении — техническая фиксация, не заменяет юридическую проработку.
+- RAG: 52 официальных чанка, 31 авторское задание; 0 официальных заданий ФИПИ в каталоге; не полный банк; 20 чанков — заголовки/оглавления. 
+- `GET /students/...` отсутствует — используются `/family/children/...`. 
+- `GET /progress` без `skills[]` (навыки доступны в diagnostic result и в `family/children/{id}/progress`); API.md поправлен/проверить.
+
+### 9.6. Команды воспроизведения
+
+```powershell
+# backend tests (полный доступ к temp в DSH; чистый basetemp)
+cd D:\Github\exam-tutor\backend
+.\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_lead_v2
+
+# compose (PATH до docker.exe)
+$env:PATH='C:\Users\expro\AppData\Local\Programs\DockerDesktop\resources\bin;'+$env:PATH
+cd D:\Github\exam-tutor
+docker compose --env-file .env.docker up -d --build
+docker compose --env-file .env.docker ps
+Invoke-WebRequest http://127.0.0.1:8000/readyz -UseBasicParsing
+
+# live E2E (после seed; backend :8000)
+backend\.venv\Scripts\python.exe scripts\smoke_e2e.py
+$env:EXAMTUTOR_BASE_URL='http://127.0.0.1:8000'; backend\.venv\Scripts\python.exe scripts\smoke_e2e_v2.py
+
+# admin SPA: http://127.0.0.1:8000/admin/  (ADMIN_EMAIL/ADMIN_PASSWORD из .env)
+# Android: scripts\build_android.ps1; adb -s emulator-5556 install -r dist\Examtutor-debug.apk
+```

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Undo
@@ -85,8 +86,10 @@ import ru.examtutor.core.design.Space
 import ru.examtutor.core.math.MathText
 import ru.examtutor.domain.model.AppError
 import ru.examtutor.domain.model.AppResult
+import ru.examtutor.domain.model.AiReportCreated
 import ru.examtutor.domain.model.MessageKind
 import ru.examtutor.domain.model.MessageRole
+import ru.examtutor.domain.model.QuotaInfo
 import ru.examtutor.domain.model.TutorAction
 import ru.examtutor.domain.model.TutorMessage
 import ru.examtutor.domain.model.TutorMode
@@ -94,9 +97,14 @@ import ru.examtutor.domain.model.TutorSession
 import ru.examtutor.domain.model.TutorSource
 import ru.examtutor.domain.model.TutorStatus
 import ru.examtutor.domain.repository.TutorRepository
+import ru.examtutor.domain.repository.HistoryRepository
 import ru.examtutor.domain.util.TutorRules
 import ru.examtutor.feature.components.AppErrorView
 import ru.examtutor.feature.components.FullScreenLoading
+import ru.examtutor.feature.components.AiReportDialog
+import ru.examtutor.feature.components.AiReportTarget
+import ru.examtutor.feature.components.QuotaInfoBanner
+import ru.examtutor.feature.components.VerificationDetails
 import javax.inject.Inject
 
 data class TutorUiState(
@@ -109,11 +117,14 @@ data class TutorUiState(
     val actionError: String? = null,
     val hintLimitHit: Boolean = false,
     val explainLimitHit: Boolean = false,
+    val actionQuota: QuotaInfo? = null,
+    val reported: Map<String, String> = emptyMap(),
 )
 
 @HiltViewModel
 class TutorViewModel @Inject constructor(
     private val repository: TutorRepository,
+    private val historyRepository: HistoryRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -159,6 +170,7 @@ class TutorViewModel @Inject constructor(
                 busy = true,
                 busyAction = action.apiValue,
                 actionError = null,
+                actionQuota = null,
                 input = if (action == TutorAction.MESSAGE) "" else it.input,
             )
         }
@@ -179,6 +191,9 @@ class TutorViewModel @Inject constructor(
                 is AppResult.Failure -> {
                     val error = result.error
                     val code = (error as? AppError.Api)?.code
+                    val quota = (error as? AppError.Api)?.quota?.takeIf {
+                        code == "quota_exceeded" || code == "cost_limit_reached" || it.upgradeRequired
+                    }
                     _state.update {
                         it.copy(
                             busy = false,
@@ -187,6 +202,7 @@ class TutorViewModel @Inject constructor(
                             hintLimitHit = it.hintLimitHit || code == "hint_limit_reached",
                             explainLimitHit = it.explainLimitHit || code == "explain_limit_reached",
                             actionError = TutorRules.hintLimitMessage(error),
+                            actionQuota = quota,
                         )
                     }
                 }
@@ -197,7 +213,7 @@ class TutorViewModel @Inject constructor(
     fun rewind() {
         val current = _state.value
         if (current.busy || current.session == null) return
-        _state.update { it.copy(busy = true, busyAction = "rewind", actionError = null) }
+        _state.update { it.copy(busy = true, busyAction = "rewind", actionError = null, actionQuota = null) }
         viewModelScope.launch {
             when (val result = repository.rewind(sessionId)) {
                 is AppResult.Success -> {
@@ -214,13 +230,23 @@ class TutorViewModel @Inject constructor(
                     }
                 }
                 is AppResult.Failure -> _state.update {
-                    it.copy(busy = false, busyAction = null, actionError = result.error.userMessage)
+                    it.copy(busy = false, busyAction = null, actionError = result.error.userMessage, actionQuota = null)
                 }
             }
         }
     }
 
-    fun clearActionError() = _state.update { it.copy(actionError = null) }
+    fun clearActionError() = _state.update { it.copy(actionError = null, actionQuota = null) }
+
+    fun markReported(messageId: String, ticketNumber: String) {
+        _state.update { it.copy(reported = it.reported + (messageId to ticketNumber)) }
+    }
+
+    /** Reports exactly one assistant message; the dialog shows the full payload before sending. */
+    suspend fun reportAiError(messageId: String, description: String): AppResult<AiReportCreated> {
+        val session = _state.value.session ?: return AppResult.Failure(AppError.Unexpected("session"))
+        return historyRepository.reportAiError(session.id, messageId, description)
+    }
 }
 
 @Composable
@@ -228,12 +254,14 @@ fun TutorScreen(
     sessionId: String,
     onBack: () -> Unit,
     onOpenCatalog: () -> Unit,
+    onOpenBilling: () -> Unit = {},
 ) {
     val vm: TutorViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val colors = ExamTheme.colors
     val session = state.session
     var showRewindDialog by remember { mutableStateOf(false) }
+    var reportTarget by remember { mutableStateOf<AiReportTarget?>(null) }
 
     Column(
         modifier = Modifier
@@ -266,6 +294,22 @@ fun TutorScreen(
                     onBack = onBack,
                     onOpenCatalog = onOpenCatalog,
                     onRequestRewind = { showRewindDialog = true },
+                    onOpenBilling = onOpenBilling,
+                    reported = state.reported,
+                    onReport = { message ->
+                        val s = state.session ?: return@TutorConversation
+                        reportTarget = AiReportTarget(
+                            sessionId = s.id,
+                            taskId = s.task?.id,
+                            messageId = message.id,
+                            messageText = message.content,
+                            sources = message.sources,
+                            model = message.model,
+                            promptVersion = message.promptVersion,
+                            provider = message.provider,
+                            messageCreatedAt = message.createdAt,
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -284,6 +328,16 @@ fun TutorScreen(
             },
             onDismiss = { showRewindDialog = false },
             icon = Icons.Rounded.Undo,
+        )
+    }
+
+    val target = reportTarget
+    if (target != null) {
+        AiReportDialog(
+            target = target,
+            onDismiss = { reportTarget = null },
+            onSubmit = { description -> vm.reportAiError(target.messageId, description) },
+            onReported = { messageId, ticketNumber -> vm.markReported(messageId, ticketNumber) },
         )
     }
 }
@@ -343,6 +397,9 @@ private fun TutorConversation(
     onBack: () -> Unit,
     onOpenCatalog: () -> Unit,
     onRequestRewind: () -> Unit,
+    onOpenBilling: () -> Unit,
+    reported: Map<String, String>,
+    onReport: (TutorMessage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ExamTheme.colors
@@ -398,7 +455,11 @@ private fun TutorConversation(
                 }
             }
             items(messages, key = { it.id.ifBlank { it.hashCode().toString() } }) { message ->
-                TutorBubble(message)
+                TutorBubble(
+                    message = message,
+                    reportedTicket = reported[message.id],
+                    onReport = { onReport(message) },
+                )
             }
             if (finished) {
                 item(key = "terminal") {
@@ -437,7 +498,9 @@ private fun TutorConversation(
                             icon = Icons.Rounded.Undo,
                         )
                     }
-                    if (state.actionError != null) {
+                    if (state.actionQuota != null) {
+                        QuotaInfoBanner(quota = state.actionQuota, onUpgrade = onOpenBilling)
+                    } else if (state.actionError != null) {
                         NoticeBanner(
                             text = state.actionError,
                             tone = NoticeTone.WARNING,
@@ -456,7 +519,13 @@ private fun TutorConversation(
                         .navigationBarsPadding()
                         .padding(horizontal = Space.x3, vertical = Space.x2),
                 ) {
-                    if (state.actionError != null) {
+                    if (state.actionQuota != null) {
+                        QuotaInfoBanner(
+                            quota = state.actionQuota,
+                            onUpgrade = onOpenBilling,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    } else if (state.actionError != null) {
                         NoticeBanner(
                             text = state.actionError,
                             tone = NoticeTone.WARNING,
@@ -603,7 +672,11 @@ private fun TutorActionButton(
 }
 
 @Composable
-private fun TutorBubble(message: TutorMessage) {
+private fun TutorBubble(
+    message: TutorMessage,
+    reportedTicket: String?,
+    onReport: () -> Unit,
+) {
     val colors = ExamTheme.colors
     val uriHandler = LocalUriHandler.current
     val isUser = message.role == MessageRole.USER
@@ -682,6 +755,38 @@ private fun TutorBubble(message: TutorMessage) {
                             TutorSourceLink(source = source, onOpen = { url ->
                                 runCatching { uriHandler.openUri(url) }
                             })
+                        }
+                    }
+                    if (!isUser && message.verification != null) {
+                        Spacer(Modifier.height(8.dp))
+                        VerificationDetails(verification = message.verification, showReferenceAnswer = false)
+                    }
+                    if (!isUser) {
+                        val meta = buildList {
+                            message.model?.takeIf { it.isNotBlank() }?.let { add("модель: $it") }
+                            message.promptVersion?.takeIf { it.isNotBlank() }?.let { add("промпт: $it") }
+                            message.responseTimeMs?.takeIf { it > 0 }?.let { add("ответ за $it мс") }
+                        }
+                        if (meta.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = meta.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                            )
+                        }
+                        if (message.id.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            EtTextButton(
+                                text = if (reportedTicket != null) {
+                                    "Жалоба отправлена" + if (reportedTicket.isNotBlank()) " · $reportedTicket" else ""
+                                } else {
+                                    "Сообщить об ошибке"
+                                },
+                                onClick = onReport,
+                                enabled = reportedTicket == null,
+                                icon = Icons.Rounded.Flag,
+                            )
                         }
                     }
                 }
