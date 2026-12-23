@@ -1,0 +1,61 @@
+# Secrets — never commit real values
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.pytest_tmp/
+pytest-cache-files-*/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.coverage.*
+coverage.xml
+
+# Local data / downloaded official sources / model caches
+data/
+backend/.qdrant_local/
+backend/.qdrant_*/
+backend/.cache/
+backend/.models/
+backend/.tmp*/
+backend/_tmp*
+backend/pytest-cache-files-*/
+backend/.local/
+*.sqlite3
+*.db
+*.log
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+*.apk
+!dist/Examtutor-debug.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.keystore
+!android/debug.keystore.example
+!android/debug.keystore
+
+# Node / tooling
+node_modules/
+.pnpm-store/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

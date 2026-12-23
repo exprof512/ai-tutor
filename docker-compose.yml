@@ -1,0 +1,173 @@
+# =============================================================================
+# ExamTutor — Docker Compose v2 (production-like local stack)
+# =============================================================================
+# Services: backend (FastAPI), postgres:16-alpine, redis:7-alpine, qdrant.
+# Usage:
+#   cp .env.example .env      # then fill placeholders / generate secrets
+#   docker compose up -d --build
+#   docker compose ps
+#   curl http://127.0.0.1:8000/healthz     (or: python scripts/smoke_e2e.py --help)
+#
+# Notes:
+#   * No top-level `version:` key — Compose v2 ignores it; `docker compose config`
+#     is the authoritative validator (Docker is NOT installed in the DSH lab, so
+#     this file was validated statically by scripts/validate_infra.py only).
+#   * Compose reads .env for ${...} substitution AND passes it to backend via
+#     env_file. Container-network URLs (DATABASE_URL / REDIS_URL / QDRANT_URL)
+#     are rebuilt below from POSTGRES_*/REDIS_PASSWORD, so host-oriented values
+#     in .env are overridden inside the compose network.
+#   * Use URL-safe passwords (letters/digits) for POSTGRES_PASSWORD and
+#     REDIS_PASSWORD: they are embedded into connection URLs. If you need
+#     special characters, percent-encode them and set DATABASE_URL/REDIS_URL
+#     explicitly in the backend `environment:` block.
+#   * Only backend:8000, postgres:5432 and qdrant:6333 are published, and the
+#     datastores bind to 127.0.0.1 only. Redis is not published at all.
+# =============================================================================
+name: exam-tutor
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL 16 — primary relational store
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required (copy .env.example to .env)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (use a strong URL-safe password)}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      # Host debugging only. Remove this mapping if the DB is not needed on the host.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    stop_grace_period: 30s
+    networks:
+      - backend
+
+  # ---------------------------------------------------------------------------
+  # Redis 7 — durable rate limiting (AOF). Password required (--requirepass).
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      # Only used by the healthcheck; redis-server gets the password via command.
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required (use a strong URL-safe password)}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      # REDISCLI_AUTH keeps the password out of the process list / warnings.
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    stop_grace_period: 15s
+    networks:
+      - backend
+
+  # ---------------------------------------------------------------------------
+  # Qdrant — vector store for RAG. Image is Debian-based, has bash, no curl/wget.
+  # Healthcheck uses bash /dev/tcp against the HTTP port (6333).
+  # ---------------------------------------------------------------------------
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: unless-stopped
+    environment:
+      # Optional API key. Empty string = auth disabled (internal network only).
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    ports:
+      # Localhost-only HTTP API for debugging / manual ingest from the host.
+      - "127.0.0.1:${QDRANT_HTTP_PORT:-6333}:6333"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    stop_grace_period: 20s
+    networks:
+      - backend
+
+  # ---------------------------------------------------------------------------
+  # Backend — FastAPI (uvicorn) + alembic migrations + seed/RAG ingest entrypoint
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: exam-tutor-backend:local
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      # Container-network endpoints override the host values from .env.
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+      EMBEDDING_CACHE_DIR: /home/app/.cache/fastembed
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
+      INGEST_RAG_ON_STARTUP: ${INGEST_RAG_ON_STARTUP:-false}
+      DB_WAIT_TIMEOUT_SECONDS: ${DB_WAIT_TIMEOUT_SECONDS:-60}
+    ports:
+      # 8000:8000 by default. Set BACKEND_BIND=127.0.0.1 to expose only locally.
+      - "${BACKEND_BIND:-0.0.0.0}:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    volumes:
+      # Persists fastembed/HuggingFace model downloads + caches (/home/app/.cache).
+      - modelcache:/home/app/.cache
+    healthcheck:
+      # python:3.12-slim has no curl; urllib is always available. Non-zero exit on failure.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    stop_grace_period: 20s
+    networks:
+      - backend
+
+# -----------------------------------------------------------------------------
+# Named volumes (persist across `docker compose down`; use `down -v` to wipe).
+# -----------------------------------------------------------------------------
+volumes:
+  pgdata:
+  redisdata:
+  qdrant_storage:
+  modelcache:
+
+networks:
+  backend:
+    name: exam-tutor-backend
+    driver: bridge

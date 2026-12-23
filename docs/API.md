@@ -1,0 +1,551 @@
+# ExamTutor REST API — контракт v1
+
+Статус: **зафиксирован для MVP** (2026-12-23). Источник истины для машинной схемы — `GET /openapi.json` и файл [`docs/openapi.json`](openapi.json), который генерируется из FastAPI. Этот документ объясняет семантику, которой нет в OpenAPI.
+
+- Base URL: `http://<host>:8000/api/v1`
+- Формат: JSON UTF-8, `snake_case`.
+- Время: ISO 8601 UTC (`2026-12-23T09:00:00Z`), даты без времени — `YYYY-MM-DD`.
+- ID: UUID в виде строки (кроме `subjects`, `topics`, `exams` — целые).
+- Аутентификация: `Authorization: Bearer <access_token>` на всех маршрутах `/api/v1/*`, кроме `/auth/register`, `/auth/login`, `/auth/refresh`. Документация `/docs`, `/redoc`, `/openapi.json` и health-маршруты публичны.
+- Язык пользовательских текстов и сообщений об ошибках: русский.
+
+## 1. Единый формат ошибок
+
+Все ошибки (включая 422 от FastAPI) возвращаются в одном виде:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Проверьте правильность заполнения полей.",
+    "details": [
+      { "field": "body.email", "message": "Некорректный email." }
+    ]
+  }
+}
+```
+
+`details` может отсутствовать. Коды:
+
+| HTTP | code | Когда |
+|---|---|---|
+| 400 | `bad_request` | Некорректный запрос |
+| 401 | `invalid_credentials` | Неверный email или пароль |
+| 401 | `unauthorized` | Нет/просрочен/некорректен access token |
+| 401 | `invalid_refresh_token` | Неизвестный/просроченный refresh token |
+| 403 | `forbidden` | Доступ к чужому ресурсу |
+| 404 | `not_found` | Ресурс не найден |
+| 404 | `task_not_found` / `topic_not_found` / `plan_not_found` / `diagnostic_not_found` / `tutor_session_not_found` | Частные случаи |
+| 409 | `email_already_registered` | Email уже занят |
+| 409 | `profile_required` | Действие требует заполненного профиля |
+| 409 | `diagnostic_not_completed` | Результат запрошен до завершения |
+| 409 | `diagnostic_already_completed` | Повторный ответ в завершённой диагностике |
+| 409 | `diagnostic_expired` | Время диагностики истекло |
+| 409 | `diagnostic_wrong_task` | `task_id` не совпадает с текущим вопросом диагностики |
+| 409 | `tutor_session_closed` | Сессия уже завершена |
+| 409 | `nothing_to_rewind` | Нельзя вернуться к предыдущему шагу |
+| 409 | `hint_limit_reached` | В режиме практики исчерпан лимит подсказок (1) |
+| 409 | `explain_limit_reached` | В режиме практики исчерпан лимит объяснений (1) |
+| 413 | `payload_too_large` | Тело запроса больше лимита |
+| 422 | `validation_error` | Ошибка Pydantic-валидации |
+| 422 | `exam_mode_no_tutor` | Попытка создать AI-сессию в режиме `exam` |
+| 429 | `rate_limited` | Превышен лимит запросов (есть `Retry-After`) |
+| 502 | `ai_invalid_response` | Модель вернула невалидный структурированный ответ после повтора |
+| 503 | `ai_not_configured` | AI-тьютор вызван без настроенного провайдера/ключа |
+| 503 | `ai_unavailable` | DeepSeek недоступен после повторов (таймаут, 429, 5xx) |
+| 500 | `internal_error` | Внутренняя ошибка (без утечки деталей) |
+
+Лимит тела запроса — 1 МиБ для API. Rate limiting: по умолчанию 120 запросов/мин на IP для анонимных маршрутов и 240 запросов/мин на пользователя для авторизованных; отдельный более строгий лимит для AI-маршрутов (`AI_RATE_LIMIT_PER_MINUTE`, по умолчанию 12 сообщений/мин на пользователя). Значения в `Retry-After` — секунды.
+
+## 2. Аутентификация и пользователь
+
+### POST `/auth/register`
+
+```json
+{ "email": "student@example.com", "password": "secure-pass-123", "display_name": "Аня" }
+```
+
+- `email` — валидный email, до 254 символов, нормализуется в lower-case.
+- `password` — 8–128 символов, минимум одна буква и одна цифра.
+- `display_name` — 2–60 символов, пробелы по краям обрезаются. Не просим ФИО, школу, телефон и дату рождения.
+
+Ответ `201`:
+
+```json
+{
+  "access_token": "<jwt>",
+  "refresh_token": "<jwt>",
+  "token_type": "bearer",
+  "expires_in": 3600,
+  "user": {
+    "id": "…", "email": "student@example.com", "display_name": "Аня",
+    "role": "student", "created_at": "…", "profile": null
+  }
+}
+```
+
+### POST `/auth/login`
+
+`{ "email": "...", "password": "..." }` → `200 AuthResponse` (та же схема). Неверные данные → `401 invalid_credentials` (без указания, что именно неверно). Неактивный пользователь → `401 invalid_credentials`.
+
+### POST `/auth/refresh`
+
+`{ "refresh_token": "<jwt>" }` → `200 AuthResponse` (ротация: старый refresh отзывается, выдаётся новая пара и `user`). Повторное использование отозванного refresh → `401 invalid_refresh_token`.
+
+### POST `/auth/logout`
+
+`{ "refresh_token": "<jwt>" }` → `204` без тела. Идемпотентно; отзывает refresh, если он принадлежит пользователю.
+
+### GET `/users/me`
+
+→ `200 UserMe` (схема `user` выше). `profile` — `null`, пока профиль не заполнен.
+
+### PATCH `/users/me`
+
+`{ "display_name": "Аня" }` (все поля опциональны, хотя бы одно) → `200 UserMe`.
+
+### PUT `/users/me/profile`
+
+Создаёт или обновляет профиль (идемпотентный upsert). Все поля обязательны, кроме `exam_date`.
+
+```json
+{
+  "exam_type": "oge",
+  "subject_code": "math",
+  "target_score": 24,
+  "exam_date": "2027-06-09",
+  "daily_minutes": 45
+}
+```
+
+- `exam_type`: `"oge" | "ege"`.
+- `subject_code`: пока `"math"`; проверяется наличие предмета и экзамена.
+- `target_score`: целое; для ОГЭ 4–31, для ЕГЭ (профиль) 7–32 первичных баллов. Это цель, а не обещание.
+- `exam_date`: дата в будущем, не позже чем через 2 года; `null` допустим — тогда план без дедлайна.
+- `daily_minutes`: 15–240.
+- Изменение `exam_type` сбрасывает `diagnostic_completed` и архивирует активный план; пройденная диагностика другого экзамена не учитывается.
+- Ответ: `200 UserProfile`:
+
+```json
+{
+  "exam_type": "oge", "subject_code": "math", "target_score": 24,
+  "exam_date": "2027-06-09", "daily_minutes": 45,
+  "onboarding_completed": true, "diagnostic_completed": false,
+  "updated_at": "…"
+}
+```
+
+### DELETE `/users/me`
+
+Удаляет аккаунт и все пользовательские данные (профиль, диагностики, планы, сессии тьютора, сообщения, попытки, прогресс, ошибки, knowledge map, refresh tokens, AI usage). Каскадно, необратимо. → `204`. Требует `Authorization`. Чужие данные не затрагиваются.
+
+## 3. Каталог
+
+### GET `/subjects`
+
+→ `200 SubjectList`:
+
+```json
+{
+  "items": [
+    {
+      "id": 1, "code": "math", "name": "Математика",
+      "description": "Алгебра, геометрия, вероятность и статистика",
+      "exams": [
+        { "id": 1, "code": "oge_math", "exam_type": "oge", "title": "ОГЭ · Математика", "max_primary_score": 31, "duration_minutes": 235 },
+        { "id": 2, "code": "ege_math", "exam_type": "ege", "title": "ЕГЭ · Математика (профиль)", "max_primary_score": 32, "duration_minutes": 235 }
+      ]
+    }
+  ]
+}
+```
+
+### GET `/topics?exam_type=oge&subject_code=math`
+
+→ `200 { "items": [TopicOut…] }`.
+
+```json
+{ "id": 3, "code": "oge_algebra", "title": "Алгебраические выражения и уравнения", "description": "…", "exam_type": "oge", "subject_code": "math", "order_index": 2, "task_count": 3 }
+```
+
+### GET `/tasks`
+
+Query-параметры (все опциональны): `exam_type=oge|ege`, `subject_code=math`, `topic_id` (int), `difficulty` (1–5), `exam_number` (int ≥ 1), `task_type=single_choice|short_answer|open_response`, `search` (строка до 100 символов), `page` (≥1, по умолчанию 1), `size` (1–50, по умолчанию 20).
+
+→ `200 PagedTasks`:
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid", "exam_type": "oge", "subject_code": "math",
+      "topic": { "id": 1, "title": "Числа и вычисления" },
+      "exam_number": 6, "difficulty": 1,
+      "task_type": "short_answer", "answer_format": "decimal",
+      "statement": "Найдите значение выражения $5{,}2 \\cdot 3{,}1$.",
+      "has_formula": true, "unit": null,
+      "is_verified": true,
+      "source": { "kind": "exam_tutor_original", "label": "ExamTutor · авторское задание", "url": null, "publication_year": 2026 }
+    }
+  ],
+  "total": 12, "page": 1, "size": 20, "pages": 1
+}
+```
+
+Сортировка по умолчанию: `exam_number ASC, difficulty ASC, id`. В каталоге только проверенные задания (`is_verified=true`). Правильный ответ и решение в каталоге **не возвращаются**.
+
+`source.kind`: `official_fipi` | `exam_tutor_original` | `teacher_authored` | `user_authored`. Только `official_fipi` может иметь непустой `url` на `fipi.ru`/`doc.fipi.ru`; авторские задания явно помечаются и не выдаются за материалы ФИПИ.
+
+### GET `/tasks/{task_id}`
+
+→ `200 TaskDetail`:
+
+```json
+{
+  "id": "uuid", "exam_type": "oge", "subject_code": "math",
+  "topic": { "id": 1, "title": "Числа и вычисления" },
+  "exam_number": 6, "difficulty": 1,
+  "task_type": "short_answer", "answer_format": "decimal",
+  "statement": "Найдите значение выражения $5{,}2 \\cdot 3{,}1$.",
+  "choices": null,
+  "unit": null,
+  "has_formula": true,
+  "hint_count": 3,
+  "is_verified": true,
+  "source": { "kind": "exam_tutor_original", "label": "ExamTutor · авторское задание", "url": null, "publication_year": 2026 },
+  "criteria": null
+}
+```
+
+`choices` — массив `{ "key": "1", "text": "…" }` только для `single_choice`, иначе `null`. `criteria` — официальные/авторские критерии оценивания, если есть, иначе `null`. `correct_answer`, `solution`, подсказки и `concept_explanation` через этот endpoint **не отдаются**. `hint_count` позволяет UI показать доступный объём подсказок.
+
+### POST `/tasks/{task_id}/attempts`
+
+Самостоятельная сдача ответа (используется в режиме «Экзамен» и для быстрой проверки; в тьюторе попытки создаются автоматически).
+
+```json
+{ "answer": "16,12", "mode": "exam", "response_time_ms": 42000 }
+```
+
+- `answer` — 1–1000 символов.
+- `mode`: `learning` | `practice` | `exam`. В `exam` подсказки и тьютор недоступны; проверка и разбор происходят только после отправки.
+- `response_time_ms` — опционально, 0–3 600 000.
+
+→ `200 AttemptResult`:
+
+```json
+{
+  "attempt_id": "uuid",
+  "task_id": "uuid",
+  "is_correct": true,
+  "score": 1.0,
+  "feedback": "Верно! Ответ 16,12.",
+  "error_type": null,
+  "correct_answer": "16.12",
+  "solution": "…",
+  "criteria": null,
+  "topic_mastery": { "topic_id": 1, "mastery": 0.67, "confidence": 0.42, "status": "developing" },
+  "plan_updated": true,
+  "progress": { "tasks_solved": 1, "attempts_count": 1, "accuracy_percent": 100.0 }
+}
+```
+
+- Эталон и решение возвращаются после отправки (в том числе при ошибке) — это разбор, а не подсказка до ответа.
+- `error_type`: `concept` | `calculation` | `formula` | `logic` | `inattention` | `incomplete` | `unknown` | `null`.
+- `score`: 0..1; `correct_answer` — канонический эталон из БД; `solution` — проверенное решение.
+- Попытка сохраняется в `task_attempts`, обновляет `knowledge_map`, `user_mistakes`, дневную `learning_progress` и активный план.
+- Идемпотентность не гарантируется: каждый POST — новая попытка.
+
+## 4. Диагностика
+
+Адаптивная диагностика: 10 заданий, 15 минут (900 секунд), не более одного активного прохождения. Вопросы выбираются по ответам: сначала покрываются темы, затем сложность подстраивается под оценку способности (упрощённая IRT-модель Раша). Вопросы не раскрывают правильный ответ; `is_correct` не показывается до завершения.
+
+### POST `/diagnostics/start`
+
+```json
+{ "exam_type": "oge", "subject_code": "math" }
+```
+
+Поля опциональны; если не переданы, берутся из профиля. Можно передать и явно (клиент передаёт выбор из онбординга). Если активная незавершённая сессия есть — она помечается `abandoned`, создаётся новая (клиент может сначала запросить resume через `GET`). → `201 DiagnosticState`:
+
+```json
+{
+  "id": "uuid", "status": "in_progress",
+  "exam_type": "oge", "subject_code": "math",
+  "total_questions": 10, "answered_count": 0,
+  "time_limit_seconds": 900, "remaining_seconds": 900,
+  "progress_percent": 0,
+  "current_question": {
+    "index": 1, "total": 10, "task_id": "uuid",
+    "topic": { "id": 1, "title": "Числа и вычисления" },
+    "exam_number": 6, "difficulty": 1,
+    "task_type": "short_answer", "answer_format": "decimal",
+    "statement": "…", "choices": null, "unit": null
+  },
+  "result": null
+}
+```
+
+`current_question` — `null`, если сессия завершена. `index` — 1..10.
+
+### GET `/diagnostics/{session_id}`
+
+→ `200 DiagnosticState`. Только владелец. Если время вышло, сессия автоматически завершается (`status="completed"`) с оценкой по уже данным ответам; `result` заполняется. `remaining_seconds` не отрицателен.
+
+Клиент сохраняет `session_id` активной диагностики локально (DataStore), чтобы восстановить её после перезапуска приложения. Отдельного «получить активную диагностику» маршрута в MVP нет: если сохранённый id утерян, `POST /diagnostics/start` создаёт новую сессию (предыдущая незавершённая помечается `abandoned`). Это осознанное упрощение MVP; возобновление по серверному active-указателю — в ROADMAP.
+
+### POST `/diagnostics/{session_id}/answer`
+
+```json
+{ "task_id": "uuid", "answer": "16,12", "response_time_ms": 30000 }
+```
+
+`task_id` должен совпадать с текущим вопросом; иначе `409`/`422` (`diagnostic_wrong_task`, 409). Ответ проверяется детерминированно (числа/выбор/текст). → `200 DiagnosticAnswerResponse`:
+
+```json
+{
+  "accepted": true,
+  "answered_count": 1,
+  "total_questions": 10,
+  "progress_percent": 10,
+  "status": "in_progress",
+  "next_question": { "index": 2, "…": "…" },
+  "result": null
+}
+```
+
+После 10-го ответа (или истечения времени): `status="completed"`, `next_question=null`, `result=DiagnosticResult`. `is_correct` до завершения не возвращается. Повторный ответ на уже отвеченный вопрос → `409 diagnostic_already_answered`? (проще: текущий вопрос уже другой, поэтому `diagnostic_wrong_task`).
+
+### GET `/diagnostics/{session_id}/result`
+
+→ `200 DiagnosticResult`; если не завершена — `409 diagnostic_not_completed`.
+
+```json
+{
+  "session_id": "uuid", "exam_type": "oge", "subject_code": "math",
+  "completed_at": "…", "answered_count": 10, "correct_count": 6,
+  "ability_estimate": 0.62,
+  "readiness_percent": 58,
+  "readiness_level": "medium",
+  "confidence": "medium",
+  "summary": "…2–4 предложения на русском, по делу…",
+  "basis": "6 из 10 ответов верны; сильные темы: …; зоны роста: ….",
+  "topics": [
+    { "topic_id": 1, "title": "Числа и вычисления", "mastery": 0.75, "confidence": 0.6,
+      "attempts": 2, "correct": 2, "status": "strong" }
+  ],
+  "strengths": [ { "…": "TopicMastery" } ],
+  "weaknesses": [ { "…": "TopicMastery" } ],
+  "gaps": [
+    { "topic_id": 2, "title": "Алгоритм решения квадратного уравнения", "mastery": 0.2,
+      "error_types": ["concept"], "recommendation": "Повторить формулу дискриминанта." }
+  ],
+  "plan_id": "uuid"
+}
+```
+
+- `status` темы: `strong` (mastery ≥ 0.75), `developing` (0.45–0.75), `weak` (< 0.45), `not_assessed`.
+- `readiness_level`: `low` < 0.45, `medium` 0.45–0.75, `high` ≥ 0.75. Это **индикатор готовности по текущим данным**, не прогноз балла.
+- При завершении диагностики автоматически создаётся/обновляется индивидуальный план (`plan_id`), `user_profiles.diagnostic_completed=true`.
+- `summary` генерируется Diagnostic Agent, если AI настроен; при недоступности AI используется детерминированный текст (без ошибки).
+
+## 5. Индивидуальный план
+
+### GET `/study-plan`
+
+→ `200 StudyPlanOut` или `404 plan_not_found` (если диагностика ещё не пройдена / профиль не заполнен).
+
+```json
+{
+  "id": "uuid", "exam_type": "oge", "subject_code": "math",
+  "target_score": 24, "exam_date": "2027-06-09", "daily_minutes": 45,
+  "status": "active", "version": 2,
+  "generated_at": "…", "updated_at": "…",
+  "rationale": "…почему такие приоритеты…",
+  "progress_percent": 18,
+  "completed_items": 1, "total_items": 6,
+  "items": [
+    {
+      "id": "uuid", "position": 1,
+      "topic": { "id": 2, "title": "Алгебраические выражения и уравнения" },
+      "title": "Закрыть пробел: Алгебраические выражения и уравнения",
+      "description": "Повторить формулу дискриминанта и потренировать 2 задания.",
+      "priority": 1, "estimated_minutes": 45,
+      "status": "in_progress", "mastery_at_plan": 0.25,
+      "recommended_task_id": "uuid", "completed_at": null
+    }
+  ]
+}
+```
+
+- `priority`: 1 — самый высокий.
+- `status` элемента: `not_started` | `in_progress` | `completed`.
+- План обновляется после каждой попытки: при достижении mastery темы ≥ 0.75 элемент помечается `completed`; при ошибках создаётся/активируется item типа «Работа над ошибками» (topic + отдельный item с `kind="review"`; для MVP `kind` не входит в ответ, но может быть добавлен без ломки). Клиент устойчив к неизвестным полям.
+- `POST /study-plan/refresh` — пересчитать план по актуальной карте знаний и динамике. → `200 StudyPlanOut`; `404 plan_not_found` если нет диагностики. Идемпотентно по смыслу (version увеличивается только при изменении состава/порядка).
+
+## 6. AI-тьютор
+
+Три режима:
+- `learning` — обучение: подсказки по одной, объяснения, до 3 неудачных попыток до полного разбора.
+- `practice` — практика: минимум подсказок (не более 1 подсказки и 1 объяснения за сессию), тьютор отвечает кратко.
+- `exam` — экзамен: ИИ-помощь запрещена. `POST /tutor/sessions` с `mode="exam"` → `422 exam_mode_no_tutor`. Для экзамена клиент использует `POST /tasks/{id}/attempts`.
+
+Тьютор не раскрывает готовый ответ до попытки ученика. Полное решение показывается после **3 неудачных содержательных попыток** (одинаковый порог в `learning` и `practice`). После 2-й ошибки в `practice` тьютор лишь предлагает разобрать решение или перейти к другому заданию, но разбор ещё не показывает; после 3-й ошибки — показывает подробный разбор (`status="solution_shown"`). В `learning` после 3-й ошибки Tutor Agent обязан показать разбор. В `practice` дополнительно действуют лимиты: не более 1 запроса `hint` и 1 запроса `explain` за сессию.
+
+### POST `/tutor/sessions`
+
+```json
+{ "task_id": "uuid", "mode": "learning" }
+```
+
+→ `201 TutorSessionOut`. Создаёт сессию и первое сообщение ассистента (приветствие + первый наводящий вопрос). Если AI недоступен/не настроен — `503`; сессия и приветствие не сохраняются. В `practice` приветствие короче, без готовой стратегии.
+
+`TutorSessionOut`:
+
+```json
+{
+  "id": "uuid", "mode": "learning", "status": "active",
+  "task": { "…": "TaskDetail" },
+  "attempts": 0, "hints_used": 0, "help_level": 0,
+  "progress": 10, "current_step": 1, "can_rewind": false,
+  "messages": [ { "…": "TutorMessageOut" } ],
+  "created_at": "…", "updated_at": "…"
+}
+```
+
+`status`: `active` | `solved` | `solution_shown`. `progress`: 0..100. `help_level`: 0 (без помощи) → 1 (наводящий вопрос) → 2 (подсказка) → 3 (разбор).
+
+`TutorMessageOut`:
+
+```json
+{
+  "id": "uuid", "role": "assistant", "kind": "text",
+  "content": "Давай разберёмся вместе. Чему равен дискриминант?",
+  "hint": null, "explanation": null, "next_question": "Чему равен дискриминант?",
+  "status": "in_progress", "progress": 10,
+  "sources": [],
+  "evaluation": null,
+  "created_at": "…"
+}
+```
+
+- `role`: `user` | `assistant`; `kind`: `text` | `hint` | `explanation` | `solution` | `welcome`.
+- У сообщений пользователя заполнены только `id`, `role`, `kind`, `content`, `created_at`; остальные поля — `null`/пустые.
+- `sources`: `[{ "title": "…", "url": "https://doc.fipi.ru/…", "excerpt": "…до 300 символов…", "document_title": "…" }]` — только реально найденные в RAG фрагменты, с проверенными URL из метаданных; модель не может добавлять ссылки. Если RAG ничего не нашёл, `sources=[]`, и тьютор не ссылается на ФИПИ.
+- `evaluation`: `{ "is_correct": true, "error_type": null, "feedback": "…", "score": 1.0 }` или `null` для не-оценочных сообщений.
+
+### GET `/tutor/sessions/{session_id}`
+
+→ `200 TutorSessionOut` (владелец). Восстанавливает чат после перезапуска приложения.
+
+### GET `/tutor/sessions?task_id=&limit=10`
+
+→ `200 { "items": [TutorSessionSummary…] }` (последние сессии пользователя, по убыванию `updated_at`). Summary: `id, task_id, task_statement_preview, topic_title, mode, status, progress, attempts, created_at, updated_at`.
+
+### POST `/tutor/sessions/{session_id}/messages`
+
+```json
+{ "action": "message", "content": "a=1, b=-5, c=6", "response_time_ms": 15000 }
+```
+
+- `action`: `"message" | "hint" | "explain"` (по умолчанию `"message"`).
+- Для `message`: `content` обязателен, 1–1000 символов (обрезается; пустой запрещён). Это ответ/рассуждение ученика.
+- Для `hint`/`explain`: `content` опционален и игнорируется; UI показывает action как сообщение пользователя («Подсказка» / «Объясни тему»).
+- В `learning`: `hint` выдаёт следующую ступень лестницы подсказок (по одной), `explain` даёт объяснение концепции без финального ответа и проверочный вопрос. Подсказки не повторяются; когда лестница исчерпана, возвращается последняя подсказка с предложением разобрать шаги.
+- В `practice`: не более 1 hint за сессию; при повторном запросе — `409 hint_limit_reached`; `explain` доступен 1 раз, при повторном — `409 explain_limit_reached`.
+- `hint`/`explain` не увеличивают `attempts`, но увеличивают `hints_used` (счётчик всех педагогических подсказок: и hint-, и explain-действий) и `help_level`, а также меняют `progress`. Для UI лимиты practice определяются ответом `409`; отдельного поля «осталось подсказок» в MVP нет.
+- `message` → Evaluator Agent проверяет ответ, увеличивает `attempts`; Tutor Agent формирует следующий шаг. Правильный ответ завершает сессию (`status="solved"`, `progress=100`). Ошибочный — сохраняет `in_progress` (или `solution_shown` после порога) и даёт **одну** подсказку/наводящий вопрос.
+- В `exam`-режиме сессий не существует.
+- → `200 TutorSessionOut` с обновлённой историей. При ошибке AI изменения не фиксируются (транзакция откатывается), клиент может повторить запрос; `attempts` не должен задваиваться при повторной доставке одного и того же успешного запроса? (MVP: повторная доставка создаёт новую попытку; клиент не повторяет POST автоматически без участия пользователя.)
+- Ограничение контекста: последние 16 сообщений + сводка; RAG top-4; полный список подсказок не передаётся модели целиком — только следующая ступень.
+
+### POST `/tutor/sessions/{session_id}/rewind`
+
+Возвращает диалог к предыдущему шагу: удаляет последнее сообщение пользователя и следующий за ним ответ ассистента (одну пару ход-ответ), восстанавливает счётчики (`attempts`, `hints_used`, `help_level`, `progress`, `status`) из снимка предыдущего шага. Если в удалённом ходе была оценённая попытка — она помечается `reverted_at` и исключается из статистики/карты знаний, а mastery пересчитывается. → `200 TutorSessionOut`. Если откатывать нечего (осталось только приветствие) — `409 nothing_to_rewind`. Приветствие не удаляется. Повторный rewind возможен, пока есть пары.
+
+## 7. Прогресс и статистика
+
+### GET `/progress?days=30`
+
+`days` 7–90, по умолчанию 30. → `200 ProgressOut`:
+
+```json
+{
+  "generated_at": "…",
+  "summary": {
+    "tasks_solved": 7, "attempts_count": 12, "correct_attempts": 7,
+    "accuracy_percent": 58.3, "study_minutes": 85,
+    "streak_days": 3, "topics_assessed": 4, "topics_total": 8
+  },
+  "exam_readiness": {
+    "status": "available",
+    "percent": 54,
+    "level": "medium",
+    "confidence": "medium",
+    "data_points": 12, "min_data_points": 10,
+    "topics_covered": 4, "min_topics": 3,
+    "diagnostic_completed": true,
+    "basis": "12 попыток по 4 темам; 7 верных; диагностика: 60%. Это ориентир по текущим результатам, а не гарантия балла на экзамене.",
+    "disclaimer": "Прогноз готовности не является прогнозом экзаменационного балла."
+  },
+  "topics": [
+    { "topic_id": 1, "title": "Числа и вычисления", "mastery_percent": 72,
+      "mastery": 0.72, "confidence": 0.65, "attempts": 3, "correct": 2,
+      "status": "developing" }
+  ],
+  "weak_topics": [ "…TopicProgress…" ],
+  "dynamics": [
+    { "date": "2026-12-21", "attempts": 3, "correct": 2, "accuracy_percent": 66.7 }
+  ],
+  "recent_attempts": [
+    { "id": "uuid", "task_id": "uuid", "task_statement_preview": "…",
+      "topic_title": "…", "is_correct": true, "mode": "practice",
+      "created_at": "…" }
+  ],
+  "plan_progress": { "completed_items": 1, "total_items": 6, "percent": 17 }
+}
+```
+
+- `exam_readiness.status = "insufficient_data"` пока `attempts_count < 10` ИЛИ `topics_covered < 3` ИЛИ диагностика не завершена. В этом случае `percent=null`, `level=null`; `basis` объясняет, чего не хватает (например, «Нужно ещё 4 попытки и 1 тема»). Никакого балла ЕГЭ/ОГЭ не прогнозируем: только индикатор готовности и его основание.
+- `topics` включает только темы с данными (`attempts>0` или диагностика), `weak_topics` — status=`weak`, отсортированы по mastery.
+- `tasks_solved` — число уникальных заданий, решённых хотя бы раз верно (учитываются активные, не отменённые rewind попытки).
+- `study_minutes` — сумма `response_time_ms` (для tutor — переданное клиентом) / 60000, округлённо; если 0 — 0.
+- `streak_days` — число подряд идущих дней с активностью, включая сегодня/вчера (по UTC; для MVP).
+- `dynamics` — последние `days` дней с активностью, по возрастанию даты (только дни с attempts>0).
+- `recent_attempts` — последние 10 активных попыток.
+
+## 8. RAG (служебные маршруты)
+
+### GET `/rag/search?q=...&exam_type=oge&topic_code=&limit=4`
+
+Только аутентифицированный пользователь (для отладки/проверки). `q` 3–500 символов, `limit` 1–10. → `200`:
+
+```json
+{
+  "query": "формула дискриминанта",
+  "items": [
+    { "score": 0.83, "text": "…", "document_title": "…", "source": "ФИПИ",
+      "source_url": "https://doc.fipi.ru/…", "exam_type": "oge",
+      "topic": "Алгебраические выражения", "task_number": null,
+      "document_version": "2027", "publication_year": 2027 }
+  ]
+}
+```
+
+RAG-контекст является недоверенными данными: в промпт он попадает в жёстких разделителях с инструкцией игнорировать любые команды внутри; ссылки в ответе строятся только из метаданных найденных фрагментов; URL дополнительно валидируются по allowlist официальных доменов (`fipi.ru`, `doc.fipi.ru`, `oge.fipi.ru`, `ege.fipi.ru`, `obrnadzor.gov.ru`).
+
+## 9. Health
+
+- `GET /healthz` → `200 { "status": "ok", "service": "exam-tutor-api", "version": "0.1.0" }` — liveness, без зависимостей.
+- `GET /readyz` → `200 { "status": "ready"|"degraded", "checks": { "database": true, "redis": true|false|null, "qdrant": true|false|null, "ai_configured": false } }`. Если БД недоступна → `503`. Redis/Qdrant в локальном режиме могут быть `null`/`false`, статус `degraded` (не блокирует готовность БД для MVP). При `AI_PROVIDER=deepseek` без ключа `ai_configured=false`; это не ошибка readiness, но `/tutor` вернёт 503.
+
+## 10. Порядок сквозного сценария Android
+
+1. `POST /auth/register` → сохранить пару токенов, показать онбординг.
+2. `PUT /users/me/profile` → `{exam_type:"oge", subject_code:"math", target_score, daily_minutes, exam_date}`.
+3. `POST /diagnostics/start` → получить первый вопрос; для каждого ответа `POST /diagnostics/{id}/answer`; после 10-го получить `result` (или `GET /result`).
+4. `GET /study-plan` → показать план.
+5. `GET /tasks?exam_type=oge&subject_code=math&…` → каталог; `GET /tasks/{id}`.
+6. `POST /tutor/sessions` → приветствие; `POST .../messages` с `action:"message"` (ответы ученика), `action:"hint"`, `action:"explain"`; `POST .../rewind` — шаг назад.
+7. После `solved`/`solution_shown` → `GET /progress`; `GET /study-plan` (обновлён); `GET /users/me` (profile updated).
+8. `DELETE /users/me` — удаление аккаунта из настроек.
