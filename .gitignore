@@ -49,6 +49,7 @@ captures/
 .cxx/
 *.apk
 !dist/Examtutor-debug.apk
+!dist/Examtutor-phone.apk
 *.aab
 *.ap_
 *.dex

@@ -303,3 +303,12 @@
 3. Независимый security-аудит + пентест family/admin/billing/upload; 2FA админки; rate-limit 429/413 load; CI.
 4. Юридическая экспертиза ПДн/несовершеннолетних, email-верификация, сброс пароля, retention/DSAR, бэкапы/мониторинг.
 5. Расширить банк заданий/RAG, валидация IRT, откат skill-слоя при rewind, верификация объяснений, SLA поддержки.
+
+
+## Тестовый стенд на ВМ (2026-12-23, после приёмки)
+
+- [x] ВМ `185.37.228.128` (Ubuntu 22.04, 1 vCPU/970 MiB/2.7 ГБ свободно): установлен `docker-compose-v2` 2.40.3, поднят стек `/opt/exam-tutor` (postgres, redis, qdrant, backend) на порту 80; `/readyz` через публичный IP — DB/Redis/Qdrant/AI=true; миграции 0001→0002; seed (31 задание, 3 тарифа, 37 навыков, 51 связь, 7 правил, admin); RAG hash 52 чанка; live DeepSeek.
+- [x] E2E через публичный URL: baseline ALL PASS (`data/logs/vm-smoke-e2e-baseline.log`), v2 ALL PASS (`data/logs/vm-smoke-e2e-v2.log`).
+- [x] Phone APK `dist/Examtutor-phone.apk` (21 310 725 Б, SHA-256 `B44ECC84…68CAFC`) с `API_BASE_URL=http://185.37.228.128/api/v1/`; debug cleartext для IP; скачивание `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (GET 200, SHA совпал); вход на эмуляторе → данные с ВМ. Старый APK использовал `10.0.2.2` (только эмулятор) — причина «телефон в никуда».
+- [x] Исправлен CRLF `entrypoint.sh` на ВМ (git archive Windows); host key ВМ изменился — новый принят только в `data/ssh_known_hosts_vm`, глобальный `known_hosts` не менялся.
+- [ ] Ограничения стенда: HTTP без TLS (80), публичная админка без 2FA, mock-биллинг, hash-RAG, debug APK, 1 CPU/1 ГБ RAM; бэкапы/мониторинг/ротация после теста; 443 xray не трогали. См. [docs/VM_DEPLOYMENT.md](docs/VM_DEPLOYMENT.md).

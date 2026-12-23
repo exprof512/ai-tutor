@@ -271,3 +271,14 @@ $env:EXAMTUTOR_BASE_URL='http://127.0.0.1:8000'; backend\.venv\Scripts\python.ex
 # admin SPA: http://127.0.0.1:8000/admin/  (ADMIN_EMAIL/ADMIN_PASSWORD из .env)
 # Android: scripts\build_android.ps1; adb -s emulator-5556 install -r dist\Examtutor-debug.apk
 ```
+
+
+## 10. Тестовый стенд на ВМ (2026-12-23, после локальной приёмки)
+
+Бэкенд развёрнут на `root@185.37.228.128`: Ubuntu 22.04, Docker 29.1.3 + compose-v2 2.40.3, `/opt/exam-tutor`. Стек: postgres 16, redis 7, qdrant, backend (порт 80→8000), все healthy; `/readyz` через публичный IP → DB/Redis/Qdrant/AI=true. Из-за 1 vCPU/970 MiB RAM и ~2.7 ГБ свободного диска Docker-образ собран из slim-requirements (без fastembed/onnxruntime), RAG — `EMBEDDING_PROVIDER=hash`, 52 чанка в Qdrant; AI — live DeepSeek. Секреты на ВМ новые (JWT/БД/Redis/admin), DeepSeek-ключ передан из `.env`, не логируется.
+
+- **E2E через публичный URL:** `scripts/smoke_e2e.py` → **ALL PASS** (`data/logs/vm-smoke-e2e-baseline.log`); `scripts/smoke_e2e_v2.py` → **ALL PASS (v2)** (`data/logs/vm-smoke-e2e-v2.log`; админ-пароль передан из `.env.docker` на ВМ, не печатался). Это подтверждает работу backend из интернета, а не только с localhost.
+- **Phone APK:** `dist/Examtutor-phone.apk` (21 310 725 байт, SHA-256 `B44ECC84244D22C1AAE56701A870529F3732406933CB825FE986B069EB68CAFC`), `API_BASE_URL=http://185.37.228.128/api/v1/`; доступен по `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (GET 200, байты/SHA совпали). Установлен на эмулятор после `pm clear`, вход `v2_student_1798035025_2ccdd@example.com / Password123!` → Home загрузил данные с ВМ (168 дней, 2 задания, 60%, план, pending-заявка). Доказательство, что телефонный APK ходит на публичный IP; предыдущий `Examtutor-debug.apk` использовал `10.0.2.2:8000` (только эмулятор).
+- **Исправление при деплое:** `git archive` на Windows дал CRLF в `backend/entrypoint.sh` → контейнер падал с exit 127; на ВМ выполнен `sed -i 's/\r$//' backend/entrypoint.sh`, образ пересобран, стек поднялся. Учтено в VM_DEPLOYMENT.
+- **Host key:** ВМ предъявила новый ED25519 `SHA256:LAHPv1Vi/SJgOTSHemdyn0X99ZQn38C/uzsphGjsyX0` вместо прежнего `SHA256:JuZIAB…`; подключение с прежней записью отклонено. Новый ключ принят в отдельный `data/ssh_known_hosts_vm` (глобальный `known_hosts` не менялся); SSH-ключ `~/.ssh/id_ed25519` принят. Проверьте, что это ожидаемая ВМ.
+- **Ограничения стенда:** HTTP без TLS; админка публично доступна по паролю; mock-биллинг; hash-RAG; debug APK; 1 CPU/1 ГБ RAM/2.7 ГБ диска; бэкапов/мониторинга/2FA нет; 443 занят существующим `amnezia-xray` и не трогался; UFW неактивен, новых публичных портов кроме 80 не открывали. Полностью — [VM_DEPLOYMENT.md](VM_DEPLOYMENT.md).
