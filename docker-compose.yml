@@ -122,6 +122,18 @@ services:
     environment:
       # Container-network endpoints override the host values from .env.
       APP_ENV: ${APP_ENV:-development}
+      APP_NAME: ${APP_NAME:-ekzamtutor-api}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      # Release 1.0: бесплатный режим по умолчанию; BILLING_ENABLED=false
+      # отключает платежи/подписки и включает бесплатные лимиты ниже.
+      BILLING_ENABLED: ${BILLING_ENABLED:-false}
+      FREE_AI_MESSAGES_PER_DAY: ${FREE_AI_MESSAGES_PER_DAY:-30}
+      FREE_AI_MESSAGES_PER_MONTH: ${FREE_AI_MESSAGES_PER_MONTH:-600}
+      FREE_DIAGNOSTICS_PER_MONTH: ${FREE_DIAGNOSTICS_PER_MONTH:-10}
+      FREE_CATALOG_ATTEMPTS_PER_DAY: ${FREE_CATALOG_ATTEMPTS_PER_DAY:-200}
+      FREE_MAX_CHILDREN: ${FREE_MAX_CHILDREN:-5}
+      FREE_HISTORY_DAYS: ${FREE_HISTORY_DAYS:-3650}
+      FREE_AI_COST_PER_DAY_USD: ${FREE_AI_COST_PER_DAY_USD:-0.15}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       QDRANT_URL: http://qdrant:6333
@@ -132,7 +144,7 @@ services:
       BILLING_PROVIDER: ${BILLING_PROVIDER:-mock}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      ADMIN_NAME: ${ADMIN_NAME:-ExamTutor Admin}
+      ADMIN_NAME: ${ADMIN_NAME:-ЭкзамТьютор Admin}
       GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-ru.examtutor.app}
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
       GOOGLE_PLAY_WEBHOOK_SECRET: ${GOOGLE_PLAY_WEBHOOK_SECRET:-}

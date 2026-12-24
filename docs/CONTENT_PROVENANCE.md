@@ -17,7 +17,7 @@
 | Формат ответов | integer — 18 (14 `short_answer` + 4 `open_response`), decimal — 9, text — 2 (`oge-functions-01`: `341`; `oge-quadratic-roots`: `2;3`), choice — 2 (ключи `1`..`4`) |
 
 **Заявление о происхождении.** Все 31 задание в `tasks.json` — авторские задания команды ExamTutor
-(`source.kind="exam_tutor_original"`, `label="ExamTutor · авторское задание"`, `publisher="ExamTutor"`,
+(`source.kind="exam_tutor_original"`, `label="ЭкзамТьютор · авторское задание"`, `publisher="ЭкзамТьютор"`,
 `url=null`, `publication_year=2026`, `document_version="1.0"`). Они **не являются материалами ФИПИ**,
 не выдаются за официальные и лишь стилизованы под формат/позиции КИМ ОГЭ и ЕГЭ 2027.
 Официальные материалы ФГБНУ «ФИПИ» используются только в RAG-корпусе (текстовые положения документов)

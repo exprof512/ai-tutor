@@ -1,5 +1,30 @@
 # Развёртывание
 
+> **Release 1.0 (2026-12-24): актуальные инструкции — в отдельных документах.**
+> Ниже сохранена история развёртывания MVP/v2; часть команд устарела (например, mock-биллинг и
+> `billing_reconcile` в 1.0 отключены; актуальны бесплатный режим `BILLING_ENABLED=false` и
+> миграции до `0003_attempt_reasoning`). Используйте:
+>
+> - **Production (ВМ + nginx + HTTPS + домен):** [`PRODUCTION_OPS.md`](PRODUCTION_OPS.md) и
+>   [`DOMAIN_SETUP.md`](DOMAIN_SETUP.md); файлы `docker-compose.prod.yml`,
+>   `.env.production.example`, `infrastructure/nginx/`, `scripts/release/`.
+> - **Staging на текущей ВМ (HTTP, IP):** [`VM_DEPLOYMENT.md`](VM_DEPLOYMENT.md); сейчас обновлён
+>   до Release 1.0 (`APP_ENV=development`, `BILLING_ENABLED=false`, version 1.0.0). Это **не**
+>   production: без TLS/домена/бэкапов/юр. готовности.
+> - **Android:** [`STORE_PUBLICATION.md`](STORE_PUBLICATION.md) — staging APK (debug-подпись,
+>   внутренний тест), release APK/AAB без подписи/URL (заблокированы до release-ключа и домена);
+>   единый `API_BASE_URL` (`-Pexamtutor.apiBaseUrl=https://<домен>/api/v1/`).
+> - **Честные ограничения/блокеры:** [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md),
+>   [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md), [`PRIVACY_DATA_MAP.md`](PRIVACY_DATA_MAP.md).
+> - **Секреты:** `.env`, `.env.docker`, `.env.production`, release-keystore — никогда в git;
+>   production-значения создаются владельцем, не использовать CHANGE_ME/примеры.
+> - **Платежи:** в Release 1.0 полностью отключены (`BILLING_ENABLED=false`); не запускать
+>   `billing_reconcile` и mock-checkout; `/api/v1/billing/*` → 403 `billing_disabled`.
+> - **Порты:** в production наружу только nginx 80/443; Postgres/Redis/Qdrant/backend не
+>   публикуются. На текущем staging Postgres/Qdrant остаются на `127.0.0.1`, backend :80 — только
+>   для внутреннего теста.
+
+
 ## 1. Docker Compose (рекомендуемый production-подобный путь)
 
 Требования: Docker Engine/Desktop с Compose v2, 2+ ГБ RAM, доступ в интернет при сборке/первом ingest (pip-пакеты, модель эмбеддингов), домен + TLS-терминация для реального использования.

@@ -1,4 +1,4 @@
-# ExamTutor REST API — контракт v1
+# «ЭкзамТьютор» REST API — контракт v1 (Release 1.0)
 
 Статус: **v1 зафиксирован для MVP; расширение 1.1 — сводка в §11** (2026-12-23). Источник истины для машинной схемы — `GET /openapi.json` и файл [`docs/openapi.json`](openapi.json), который генерируется из FastAPI (после интеграции v2 перегенерировать; до этого файл может отражать MVP). Полный контракт расширения — [`EXTENSION_SPEC.md`](EXTENSION_SPEC.md); этот документ объясняет семантику, которой нет в OpenAPI. Существующие v1-эндпоинты и поля сохраняются обратно совместимо; новые поля аддитивны.
 
@@ -185,7 +185,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
       "statement": "Найдите значение выражения $5{,}2 \\cdot 3{,}1$.",
       "has_formula": true, "unit": null,
       "is_verified": true,
-      "source": { "kind": "exam_tutor_original", "label": "ExamTutor · авторское задание", "url": null, "publication_year": 2026 }
+      "source": { "kind": "exam_tutor_original", "label": "ЭкзамТьютор · авторское задание", "url": null, "publication_year": 2026 }
     }
   ],
   "total": 12, "page": 1, "size": 20, "pages": 1
@@ -212,7 +212,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
   "has_formula": true,
   "hint_count": 3,
   "is_verified": true,
-  "source": { "kind": "exam_tutor_original", "label": "ExamTutor · авторское задание", "url": null, "publication_year": 2026 },
+  "source": { "kind": "exam_tutor_original", "label": "ЭкзамТьютор · авторское задание", "url": null, "publication_year": 2026 },
   "criteria": null
 }
 ```
@@ -467,6 +467,14 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
 
 Возвращает диалог к предыдущему шагу: удаляет последнее сообщение пользователя и следующий за ним ответ ассистента (одну пару ход-ответ), восстанавливает счётчики (`attempts`, `hints_used`, `help_level`, `progress`, `status`) из снимка предыдущего шага. Если в удалённом ходе была оценённая попытка — она помечается `reverted_at` и исключается из статистики/карты знаний, а mastery пересчитывается. → `200 TutorSessionOut`. Если откатывать нечего (осталось только приветствие) — `409 nothing_to_rewind`. Приветствие не удаляется. Повторный rewind возможен, пока есть пары.
 
+### DELETE `/tutor/sessions/{session_id}`
+
+Удаление диалога тьютора (Release 1.0). Доступно только ученику-владельцу; чужая или несуществующая
+сессия → `404 tutor_session_not_found` (не раскрываем существование). → `204 No Content`.
+Удаляются сессия и все её сообщения (`tutor_messages`); учебные попытки сохраняются в истории и
+прогрессе, но отвязываются от диалога (`task_attempts.tutor_session_id = NULL`). Родитель удалить
+диалог ребёнка не может. В Android доступно в записи истории диалога (иконка удаления + подтверждение).
+
 ## 7. Прогресс и статистика
 
 ### GET `/progress?days=30`
@@ -540,7 +548,7 @@ RAG-контекст является недоверенными данными:
 
 ## 9. Health
 
-- `GET /healthz` → `200 { "status": "ok", "service": "exam-tutor-api", "version": "0.1.0" }` — liveness, без зависимостей.
+- `GET /healthz` → `200 { "status": "ok", "service": "ekzamtutor-api", "version": "1.0.0" }` — liveness, без зависимостей.
 - `GET /readyz` → `200 { "status": "ready"|"degraded", "checks": { "database": true, "redis": true|false|null, "qdrant": true|false|null, "ai_configured": false } }`. Если БД недоступна → `503`. Redis/Qdrant в локальном режиме могут быть `null`/`false`, статус `degraded` (не блокирует готовность БД для MVP). При `AI_PROVIDER=deepseek` без ключа `ai_configured=false`; это не ошибка readiness, но `/tutor` вернёт 503.
 
 ## 10. Порядок сквозного сценария Android

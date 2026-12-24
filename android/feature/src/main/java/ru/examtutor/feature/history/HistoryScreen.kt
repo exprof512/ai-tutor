@@ -38,7 +38,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -288,6 +290,9 @@ fun HistoryScreen(
     val vm: HistoryViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val colors = ExamTheme.colors
+
+    // После удаления диалога/возврата с детали список должен обновиться.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         EtTopBar(

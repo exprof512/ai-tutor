@@ -62,7 +62,7 @@
   "criteria": null,
   "source": {
     "kind": "exam_tutor_original",
-    "label": "ExamTutor · авторское задание",
+    "label": "ЭкзамТьютор · авторское задание",
     "url": null,
     "publisher": "ExamTutor",
     "publication_year": 2026,
@@ -85,7 +85,7 @@
 - `concept_explanation` — 2–5 предложений теории/метода без финального ответа (для кнопки «Объясни»).
 - `solution` — подробное проверенное решение с ответом (для разбора после попыток/экзамена).
 - `criteria` — `null` или объект авторских критериев (например `{"max_score": 2, "levels":[{"score":2,"text":"…"},{"score":1,"text":"…"},{"score":0,"text":"…"}]}`).
-- `source`: для оригинальных — как выше (`kind="exam_tutor_original"`, `url=null`, `publisher="ExamTutor"`, `publication_year=2026`, `document_version="1.0"`, `label` единый). Для официальных — `kind="official_fipi"`, реальный `url` (например PDF/zip на `doc.fipi.ru`), `publisher="ФГБНУ «ФИПИ»"`, `publication_year=2027`, `document_version="Демонстрационный вариант ОГЭ 2027"`.
+- `source`: для оригинальных — как выше (`kind="exam_tutor_original"`, `url=null`, `publisher="ЭкзамТьютор"`, `publication_year=2026`, `document_version="1.0"`, `label` единый). Для официальных — `kind="official_fipi"`, реальный `url` (например PDF/zip на `doc.fipi.ru`), `publisher="ФГБНУ «ФИПИ»"`, `publication_year=2027`, `document_version="Демонстрационный вариант ОГЭ 2027"`.
 - **Формулы** — в LaTeX в `$...$` (inline) или `$$...$$` (display). Экранирование JSON: `\\cdot`, `\\frac{...}{...}`, `\\sqrt{...}`, `\\angle`, `\\triangle`, `\\cdot`, `\\times`, `\\le`, `\\ge`. Русские десятичные дроби в тексте можно писать как `16,12`; формулы — `16{,}12`. Не используйте HTML.
 - Формулировки на русском, дружелюбные, без обращения «ты» в официальных цитатах; в авторских можно нейтрально.
 - Правильный ответ и решение не должны случайно попадать в `hint_ladder`/`concept_explanation`/`statement`.

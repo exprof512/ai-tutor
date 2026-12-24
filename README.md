@@ -1,10 +1,20 @@
-# ExamTutor
+# ЭкзамТьютор — подготовка к ОГЭ и ЕГЭ
+
+> **Release 1.0 (ветка `release/1.0.0`, 2026-12-24).** Бесплатный релиз без платежей: бренд
+> «ЭкзамТьютор», русский UI, free-режим (`BILLING_ENABLED=false`) с прозрачными backend-лимитами.
+> Приложение **не опубликовано**; production не запущен (нет домена/HTTPS, release-ключа, юр.
+> готовности). Актуальные документы: [RELEASE_1_0_PLAN](docs/RELEASE_1_0_PLAN.md),
+> [RELEASE_CHECKLIST](docs/RELEASE_CHECKLIST.md), [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md),
+> [PRODUCTION_OPS](docs/PRODUCTION_OPS.md), [DOMAIN_SETUP](docs/DOMAIN_SETUP.md),
+> [STORE_PUBLICATION](docs/STORE_PUBLICATION.md), [PRIVACY_DATA_MAP](docs/PRIVACY_DATA_MAP.md).
+> Разделы ниже — история MVP/v2 и предыдущих итераций; часть чисел/ссылок устарела, приоритет у
+> документов Release 1.0 и кода.
 
 **ИИ-репетитор для подготовки к ОГЭ и ЕГЭ, который учит решать, а не выдаёт ответы.**
 
 ExamTutor — Android-приложение + FastAPI backend для школьников 14–18 лет. Стартовый набор — математика ОГЭ и ЕГЭ (профиль). Продукт сочетает адаптивную диагностику, персональный план, каталог проверенных заданий, Socratic AI-тьютора на DeepSeek и RAG по официальным материалам ФИПИ 2027 года.
 
-**Расширение 1.1 (в этой итерации):** роли «ученик» и «родитель», семейный кабинет с явным согласием ученика, полная история занятий, поддержка и жалобы на AI, тарифы FREE/PRO/FAMILY с квотами, диагностика на графе навыков, Verification Engine и отдельная админ-панель. Контракт — [`docs/EXTENSION_SPEC.md`](docs/EXTENSION_SPEC.md), продуктовые принципы — [`docs/MASTER_PROMPT_V2.md`](docs/MASTER_PROMPT_V2.md), план и статусы — [`docs/RELEASE_PLAN.md`](docs/RELEASE_PLAN.md), [`TASKS.md`](TASKS.md), [`docs/TESTING.md`](docs/TESTING.md) §9.
+**Расширение 1.1 (историческая итерация, 2026-12-23):** роли «ученик» и «родитель», семейный кабинет с явным согласием ученика, полная история занятий, поддержка и жалобы на AI, тарифы FREE/PRO/FAMILY с квотами, диагностика на графе навыков, Verification Engine и отдельная админ-панель. Контракт — [`docs/EXTENSION_SPEC.md`](docs/EXTENSION_SPEC.md), продуктовые принципы — [`docs/MASTER_PROMPT_V2.md`](docs/MASTER_PROMPT_V2.md), план и статусы — [`docs/RELEASE_PLAN.md`](docs/RELEASE_PLAN.md), [`TASKS.md`](TASKS.md), [`docs/TESTING.md`](docs/TESTING.md) §9.
 
 > Главный принцип: тьютор задаёт наводящие вопросы и даёт **одну подсказку за раз**. Готовый ответ и подробный разбор появляются только после того, как ученик попробовал сам (порог — 3 содержательные попытки). Эталоны ответов хранятся в проверенном контенте и не отдаются модели как истина в последней инстанции. Прогноз экзаменационного балла не показывается, пока данных недостаточно.
 
@@ -14,7 +24,7 @@ ExamTutor — Android-приложение + FastAPI backend для школьн
 
 - **API:** `http://185.37.228.128/api/v1/` · `/healthz` · `/readyz` (DB/Redis/Qdrant/AI = true) · Swagger `/docs`
 - **Админ-панель:** `http://185.37.228.128/admin/` (email `admin@examtutor.local`; пароль — в `/opt/exam-tutor/.env.docker` на ВМ: `ssh root@185.37.228.128 'grep ^ADMIN_PASSWORD= /opt/exam-tutor/.env.docker'`)
-- **APK для телефона:** `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (21 571 231 байт, SHA-256 `DAD1EC96…FA163`) — собран с `API_BASE_URL=http://185.37.228.128/api/v1/`; в debug-конфиге cleartext разрешён для этого IP. Старый `Examtutor-debug.apk` ходит на `10.0.2.2:8000`, поэтому **с физического телефона он недоступен** — это и была причина «телефон ломится в никуда».
+- **APK для внутреннего теста (staging, Release 1.0):** `http://185.37.228.128/admin/assets/ekzamtutor-1.0.0-staging.apk` (21 427 570 байт, SHA-256 `D5305836…D6CE83`) — debug-подпись, applicationId `ru.examtutor.app.staging`, `API_BASE_URL=http://185.37.228.128/api/v1/`, **не для магазинов**. Для физического телефона: скачайте/установите этот файл; старые `Examtutor-phone.apk`/`Examtutor-debug.apk` удалены из раздачи (устаревший бренд/код). Release APK/AAB без подписи/домена — см. [STORE_PUBLICATION](docs/STORE_PUBLICATION.md).
 - Проверено через публичный URL: `smoke_e2e.py` → ALL PASS; `smoke_e2e_v2.py` → ALL PASS (v2); вход phone-APK на эмуляторе под тестовым пользователем → Home/план загрузились с ВМ. Подробности, эксплуатация и ограничения — [docs/VM_DEPLOYMENT.md](docs/VM_DEPLOYMENT.md).
 
 > ⚠️ Стенд **тестовый**: HTTP без TLS (порт 80), mock-платежи, hash-эмбеддинги, debug APK, dev-данные. Не вводите реальные пароли/ПДн; после теста смените DeepSeek-ключ и admin-пароль. Host key ВМ отличался от прежней записи в `known_hosts` — новый ключ принят только в отдельный `data/ssh_known_hosts_vm` (см. VM_DEPLOYMENT §6).
@@ -79,7 +89,7 @@ ExamTutor — Android-приложение + FastAPI backend для школьн
 | Админка | Отдельные `admin_users` и admin JWT, SPA `/admin`, тикеты/отзывы/фидбек/AI-жалобы/quality events, ручная верификация, тарифы, материалы, экономика, аудит | В этой итерации; см. [ADMIN_PANEL](docs/ADMIN_PANEL.md) |
 | Android v2 | Экраны родителя, истории/деталей/ошибок, поддержки/отзывов, подписки, AI-жалобы с предпросмотром, verification-бейджи; APK 21+ МБ; UI-приёмка на эмуляторе | В этой итерации; фактические сценарии/скриншоты — TESTING §9.4 |
 
-> **Проверено на 2026-12-24:** Docker Compose (postgres/redis/qdrant/backend healthy), миграции `0001→0003` (`0003_attempt_reasoning`), seed, независимый аудит всех 31 задания + API-аудит (0 замечаний) и полный путь ученика, live DeepSeek-тьютор (welcome → hint → correct), baseline E2E + v2 E2E (ALL PASS), **331 backend-тест**, Android **29 unit-тестов**, Verification Engine, RBAC админки. **Не считать готовым без отдельной проверки:** реальные платежи Google Play и RTDN, утверждённые цены/оферта, юридическая экспертиза 152-ФЗ и согласий несовершеннолетних, независимый security-аудит/pentest, браузерный E2E админ-SPA, полный охват Android-экранов/accessibility. Подробно — [TASK_AUDIT.md](docs/TASK_AUDIT.md), [«Честные ограничения»](#честные-ограничения), [TASKS.md](TASKS.md) и [TESTING §9–11](docs/TESTING.md).
+> **Проверено на 2026-12-24 (историческая сводка; актуальные числа Release 1.0 — ниже):** Docker Compose (postgres/redis/qdrant/backend healthy), миграции `0001→0003` (`0003_attempt_reasoning`), seed, независимый аудит всех 31 задания + API-аудит (0 замечаний) и полный путь ученика, live DeepSeek-тьютор (welcome → hint → correct), baseline E2E + v2 E2E (ALL PASS), **331 backend-тест**, Android **29 unit-тестов**, Verification Engine, RBAC админки. **Не считать готовым без отдельной проверки:** реальные платежи Google Play и RTDN, утверждённые цены/оферта, юридическая экспертиза 152-ФЗ и согласий несовершеннолетних, независимый security-аудит/pentest, браузерный E2E админ-SPA, полный охват Android-экранов/accessibility. Подробно — [TASK_AUDIT.md](docs/TASK_AUDIT.md), [«Честные ограничения»](#честные-ограничения), [TASKS.md](TASKS.md) и [TESTING §9–11](docs/TESTING.md).
 
 Актуальный статус и известные ограничения — в [TASKS.md](TASKS.md) и в разделе [«Честные ограничения»](#честные-ограничения).
 
@@ -306,12 +316,12 @@ exam-tutor/
 
 | Что | Команда | Статус |
 |---|---|---|
-| Backend pytest (baseline + v2 + аудит) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_qa_full2` | **331 passed, 0 failed** (61.56 s; лог `data/logs/pytest-task-audit-final.log`) |
+| Backend pytest (Release 1.0) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final` | **338 passed, 0 failed** (128.25 s; лог `data/logs/pytest-release1-final.log`) |
 | Аудит 31 задания (API, локально и ВМ) | `backend\.venv\Scripts\python.exe qa\audit_tasks.py` | **31 задание, 0 issues**; 17 пограничных форматов + 4 open-response + 422-пробы; [TASK_AUDIT](docs/TASK_AUDIT.md), `data/logs/task-audit-local-fixed.log`, `task-audit-vm-fixed.log` |
 | API E2E (MVP-регрессия) | `backend\.venv\Scripts\python.exe scripts\smoke_e2e.py` | **ALL PASS** на Docker Compose (`data/logs/smoke-e2e-baseline-docker.log`) |
 | API E2E v2 | `backend\.venv\Scripts\python.exe scripts\smoke_e2e_v2.py` | **ALL PASS (v2)** на Docker Compose (`data/logs/smoke-e2e-v2-docker-final.log`), host (`smoke-e2e-v2-final.log`); 100+ проверок |
 | Android unit (domain) | `cd android; .\gradlew.bat --no-daemon --no-watch-fs :domain:test` | **29 passed** (16 `ExtensionRulesTest` + 13 `RulesTest`) |
-| Android debug/phone APK | `cd android; .\gradlew.bat --no-daemon --no-watch-fs testDebugUnitTest assembleDebug` | **BUILD SUCCESSFUL**; APK — 21 571 231 байт (2026-12-24); UI-прогон — на phone APK; см. [TESTING §11](docs/TESTING.md) |
+| Android Release 1.0 | `cd android; .\gradlew.bat --no-daemon --no-watch-fs testDebugUnitTest assembleStaging assembleRelease bundleRelease` | **29 unit passed; BUILD SUCCESSFUL**; staging APK 21 427 570 Б (debug), release APK/AAB без подписи и URL; `lintRelease` — BUILD SUCCESSFUL, 0 errors / 24 warnings; артефакты — `dist/` + `SHA256SUMS`; см. [TESTING §12](docs/TESTING.md) |
 | Эмулятор | AVD `examTutor` (Android 15), скриншоты в [docs/assets/](docs/assets/) | Student + parent сценарии v2 на live backend; см. [docs/TESTING.md](docs/TESTING.md) §9.4 |
 | DeepSeek live | `scripts/smoke_ai.py` + live E2E | **OK**: 27 вызовов, 83 785 prompt + 5 544 completion токенов, ≈$0.015644; `deepseek-flash`, prompt 1.0.0; полный диалог tutor + evaluator в E2E; ключ не логируется |
 | Docker Compose | `docker compose --env-file .env.docker up -d --build` | **Проверено**: postgres/redis/qdrant/backend healthy; `/readyz` DB/Redis/Qdrant/AI=true; миграции+seed+RAG fastembed (52 points); `/admin/` |

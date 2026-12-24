@@ -48,8 +48,9 @@ local.properties
 captures/
 .cxx/
 *.apk
-!dist/Examtutor-debug.apk
-!dist/Examtutor-phone.apk
+!dist/ekzamtutor-1.0.0-staging.apk
+!dist/ekzamtutor-1.0.0-release-unsigned.apk
+!dist/ekzamtutor-1.0.0-release-unsigned.aab
 *.aab
 *.ap_
 *.dex

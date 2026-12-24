@@ -325,3 +325,69 @@ $env:EXAMTUTOR_BASE_URL='http://127.0.0.1:8000'; backend\.venv\Scripts\python.ex
 11. **Мои ошибки:** после неверного `3.91` и верного разбора с тьютором — «Открытых: 0 · исправлено: 1», запись в «Исправленные».
 
 **Не перепроверялось в этой UI-сессии:** родительский кабинет, подписка/платежи, поддержка/отзывы, семейные привязки, админ-SPA (покрыты ранее в §9 и API-аудитом; код этих экранов не менялся, кроме общего DTO/истории). Android-эмулятор работал медленно (headless/swiftshader), WebView-рендерер один раз падал на старой сессии — MathText штатно откатился в читаемый текст; в этой сессии формулы отображались.
+
+## 12. Release 1.0 «ЭкзамТьютор» — фактическая проверка (2026-12-24)
+
+Ветка `release/1.0.0`. Полный статус/блокеры — `RELEASE_CHECKLIST.md`, `KNOWN_LIMITATIONS.md`.
+
+### 12.1. Сборка и тесты
+
+| Проверка | Команда/лог | Результат |
+|---|---|---|
+| Backend pytest (финал) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final`; `data/logs/pytest-release1-final.log` | **338 passed**, 0 failed (128.25 s) — включает `tests/test_release_1_0.py` (7 тестов free-mode/удаления/валидаторов) |
+| Android unit (domain) | `testDebugUnitTest`; `data/logs/android-release1-final-build.log` | **29 passed** (0 failed) |
+| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-staging.apk` 21 427 570 Б, debug-подпись, `.staging`, SHA-256 `d5305836…d6ce83` |
+| Release APK | `:app:assembleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.apk` 13 979 130 Б; `apksigner` — **не подписан** (ожидаемо) |
+| Release AAB | `:app:bundleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.aab` 13 614 781 Б; `jarsigner` — **unsigned** |
+| Android lint (release) | `:app:lintRelease`; `data/logs/android-release1-lint.log`, `android/app/build/reports/lint-results-release.*` | BUILD SUCCESSFUL; **0 errors / 24 warnings**: GradleDependency 18, AndroidGradlePluginVersion 4, ObsoleteSdkInt 1, DataExtractionRules 1 |
+| Product compose | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production.example config --quiet` + JSON parse | валиден; published ports: только nginx 80/443; backend/postgres/redis/qdrant — без ports |
+| Release-скрипты | `bash -n scripts/release/{backup,restore,healthcheck,install_host_cron}.sh` | синтаксис OK; **не запускались** на данных |
+| `aapt2 dump badging` | staging/release APK | package `ru.examtutor.app.staging` / `ru.examtutor.app`; versionCode `10000`; versionName `1.0.0-staging` / `1.0.0`; label «ЭкзамТьютор»; permissions INTERNET/ACCESS_NETWORK_STATE (+AndroidX internal) |
+
+Артефакты и SHA-256 — `dist/SHA256SUMS`; полный список — `RELEASE_CHECKLIST.md §7`.
+
+### 12.2. Free-mode на ВМ (staging)
+
+После обновления ВМ (`5e60627` snapshot, compose env pass-through, `.env` версии/биллинг):
+`/healthz` → `{"status":"ok","service":"ekzamtutor-api","version":"1.0.0"}`; `/readyz` — все true.
+`GET /api/v1/billing/plans` и `GET /api/v1/admin/plans` → **403** `billing_disabled`
+(«Платежи и подписки отключены: «ЭкзамТьютор» сейчас полностью бесплатный.»); в логах вместо
+`billing_reconcile_done` — `billing_disabled` / free_release. `qa/audit_tasks.py` против ВМ:
+**31 задание, 0 issues** (`data/logs/task-audit-vm-release1.log`): 31 верный + 31 неверный ответ,
+17 пограничных форматов, 4 open-response + 422-пробы; при бесплатном лимите 200 попыток/день
+(старый FREE был 10) все попытки прошли; `source.label` в БД — «ЭкзамТьютор · авторское задание».
+Регистрация/вход QA-пользователя через staging-приложение работает; AI-сессия создана через API
+(DeepSeek welcome).
+
+### 12.3. UI-прогон staging APK Release 1.0 (эмулятор Android 15, ВМ)
+
+APK: `dist/ekzamtutor-1.0.0-staging.apk` (debug, `.staging`, HTTP-IP ВМ); эмулятор
+`emulator-5554`, AVD `examTutorLead`. Скриншоты: `qa/android/ext/r1-01-onboarding.png`,
+`r1-02-profile.png`, `r1-03-delete-dialog.png`.
+
+1. **Onboarding:** бренд «ЭкзамТьютор», заголовок «Персональный ИИ-репетитор по математике»,
+   «до 10 вопросов · 15 минут»; вход существующим QA-пользователем.
+2. **Home/профиль:** сессия сохранилась после перезапуска/переустановки; прогресс/план с ВМ;
+   профиль: «ЭкзамТьютор · 1.0.0», нет раздела «Подписка и тарифы»; «ИСТОРИЯ И ПОДДЕРЖКА» без
+   платёжных пунктов; support-категория оплаты отсутствует (backend/Android).
+3. **История:** найдено 6 записей после удаления; фильтр/поиск/детали работают.
+4. **Удаление диалога тьютора (2 прохода):**
+   - первый диалог удалён через иконку → подтверждение → возврат в историю; список остался
+     старым до ручного «Обновить» (найдено как UX-дефект);
+   - добавлен `LifecycleEventEffect(ON_RESUME)` в `HistoryScreen`; пересобрано/установлено;
+     создан новый tutor-диалог через API (DeepSeek welcome), открыт в истории → «Удалить диалог»
+     → подтверждение → возврат: **счётчик автоматически 7 → 6, запись «С тьютором» исчезла без
+     ручного обновления**. Backend: сообщения удалены, попытки остались (тест + UI-данные).
+5. **Backend-проверка удаления:** чужой пользователь получает 404; после удаления сессии и
+   сообщений нет, `TaskAttempt.tutor_session_id=NULL`; см. `tests/test_release_1_0.py`.
+
+**Не проверено в этом UI-прогоне:** release APK/AAB (не подписаны/без URL — не устанавливались);
+полный набор экранов после ребрендинга (родительский кабинет, поддержка/отзывы, AI-жалоба,
+подписка удалена, диагностика, тьютор, тёмная/светлая тема, большой шрифт, поворот/фон);
+quota-402 на живом HTTP; реальные устройства. Это отражено в `KNOWN_LIMITATIONS.md`.
+
+### 12.4. Итог
+
+- **GO для внутреннего теста staging APK** на тестовых данных.
+- **NO-GO для публикации:** нет домена/HTTPS, release-ключа, production-запуска/бэкап-проверки,
+  юридических документов/согласий/возрастного gate, публичных URL и аккаунтов магазинов.
