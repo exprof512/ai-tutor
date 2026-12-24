@@ -70,6 +70,7 @@ class TaskAttempt(Base, TimestampMixin):
         Uuid(as_uuid=True), ForeignKey("study_plan_items.id", ondelete="SET NULL"), nullable=True
     )
     answer: Mapped[str] = mapped_column(Text, nullable=False)
+    reasoning: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     normalized_answer: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

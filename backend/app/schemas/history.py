@@ -106,6 +106,7 @@ class HistoryAttemptOut(BaseModel):
     id: UUID
     task_id: UUID | None = None
     answer: str | None = None
+    reasoning: str | None = None
     normalized_answer: str | None = None
     is_correct: bool | None = None
     score: float | None = None
@@ -213,6 +214,7 @@ class HistoryDetailOut(BaseModel):
 
     # --- общие поля эталона / разбора (task_attempt и tutor_session) ---
     answer: str | None = None
+    reasoning: str | None = None
     normalized_answer: str | None = None
     error_type: str | None = None
     source: str | None = None

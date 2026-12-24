@@ -8,7 +8,7 @@ from fastapi import APIRouter
 
 from app.api.v1.deps import CurrentUser, DbSession
 from app.api.v1.responses import PROTECTED_RESPONSES
-from app.core.errors import not_found
+from app.core.errors import not_found, validation_error
 from app.core.roles import require_student
 from app.schemas.attempts import AttemptCreate, AttemptProgressOut, AttemptResult, TopicMasteryOut
 from app.schemas.catalog import criteria_from_any
@@ -38,17 +38,30 @@ async def create_attempt(
     """
     # Extension v2: родитель не решает задания и не создаёт попытки (403 role_forbidden).
     require_student(user)
-    # Квота каталога (FREE: 10 попыток/день; PRO/FAMILY — выше). 402 quota_exceeded.
-    await consume_quota(db, user.id, "catalog_attempts")
     task = await get_verified_task(db, task_id)
     if task is None:
         raise not_found("task_not_found", "Задание не найдено.")
+    reasoning = (payload.reasoning or "").strip() or None
+    if task.task_type == "open_response" and reasoning is None:
+        raise validation_error(
+            "Для задания с развёрнутым ответом добавьте решение и рассуждение, а также итоговый ответ.",
+            details=[
+                {
+                    "field": "body.reasoning",
+                    "message": "Запишите решение и рассуждение в поле reasoning (до 4000 символов).",
+                }
+            ],
+        )
+    # Квота каталога (FREE: 10 попыток/день; PRO/FAMILY — выше). 402 quota_exceeded.
+    # Списываем только после валидации запроса.
+    await consume_quota(db, user.id, "catalog_attempts")
 
     outcome = await record_task_attempt(
         db,
         user,
         task,
         payload.answer,
+        reasoning=reasoning,
         mode=payload.mode,
         response_time_ms=payload.response_time_ms,
         source="standalone",
@@ -81,6 +94,7 @@ async def create_attempt(
         topic_mastery=topic_mastery,
         plan_updated=outcome.plan_updated,
         progress=AttemptProgressOut(**progress),
+        reasoning=outcome.reasoning,
         verification=outcome.verification,
     )
 

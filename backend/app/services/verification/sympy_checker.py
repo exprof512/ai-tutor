@@ -828,6 +828,7 @@ def parse_root_set(
     *,
     variable: str = "x",
     expected_count: int | None = None,
+    allow_comma: bool = True,
 ) -> list[list[sympy.Expr]]:
     """Разобрать набор корней ученика; вернуть варианты трактовки.
 
@@ -850,14 +851,19 @@ def parse_root_set(
     if ";" in raw:
         alternatives.append([part.strip() for part in raw.split(";")])
     elif "," in raw:
-        comma_split = bool(re.search(r",\s", raw)) or raw.count(",") >= 2
-        if comma_split:
-            alternatives.append([part.strip() for part in raw.split(",")])
-        elif expected_count == 1:
+        if not allow_comma:
+            # Запятая — десятичный разделитель («2,3» = 2.3), а не разделитель
+            # корней; для заданий, требующих «;», трактуем строку как один корень.
             alternatives.append([raw])
         else:
-            alternatives.append([raw])
-            alternatives.append([part.strip() for part in raw.split(",")])
+            comma_split = bool(re.search(r",\s", raw)) or raw.count(",") >= 2
+            if comma_split:
+                alternatives.append([part.strip() for part in raw.split(",")])
+            elif expected_count == 1:
+                alternatives.append([raw])
+            else:
+                alternatives.append([raw])
+                alternatives.append([part.strip() for part in raw.split(",")])
     else:
         alternatives.append([raw])
 
@@ -1006,6 +1012,7 @@ def check_equation_roots(rule: Any, answer: Any) -> RuleOutcome:
     requires_all = bool(config.get("requires_all_roots", True))
     require_ascending = bool(config.get("require_ascending", False))
     allow_duplicates = bool(config.get("allow_duplicates", True))
+    allow_comma = bool(config.get("allow_comma_separator", True))
     variable_name = str(_get(rule, "variable") or "x").strip() or "x"
     variable = sympy.Symbol(variable_name)
     warnings: list[str] = []
@@ -1191,6 +1198,7 @@ def check_equation_roots(rule: Any, answer: Any) -> RuleOutcome:
             raw_answer,
             variable=variable_name,
             expected_count=len(valid_expected),
+            allow_comma=allow_comma,
         )
     except ExpressionError as exc:
         expected_format = "; ".join(_format_number(root) for root in valid_expected)
@@ -1259,7 +1267,9 @@ def check_equation_roots(rule: Any, answer: Any) -> RuleOutcome:
             and all(item["accepted"] for item in root_checks)
         )
         ascending = _is_ascending(student_unique, tolerance) if len(student_unique) > 1 else True
-        duplicates_ok = duplicates == 0 or allow_duplicates or len(student_unique) <= 1
+        # Дубликаты недопустимы и для одно-корневого уравнения («25;25»), если
+        # правило явно не разрешает повторы.
+        duplicates_ok = duplicates == 0 or allow_duplicates
         format_ok = (ascending or not require_ascending) and duplicates_ok
         local_warnings: list[str] = []
         if missing and requires_all:

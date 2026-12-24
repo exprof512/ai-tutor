@@ -59,6 +59,7 @@ class AttemptOutcome:
     normalized_answer: str
     topic_mastery: MasterySnapshot | None
     plan_updated: bool
+    reasoning: str | None = None
     verification: dict[str, Any] | None = None
 
 
@@ -273,6 +274,7 @@ async def record_task_attempt(
     task: Task,
     answer: str,
     *,
+    reasoning: str | None = None,
     mode: str = "practice",
     response_time_ms: int | None = None,
     source: str = "standalone",
@@ -327,6 +329,7 @@ async def record_task_attempt(
         task_id=task.id,
         tutor_session_id=tutor_session_id,
         answer=answer,
+        reasoning=(reasoning.strip()[:4000] if isinstance(reasoning, str) and reasoning.strip() else None),
         normalized_answer=check.normalized_answer,
         is_correct=is_correct,
         score=final_score,
@@ -432,6 +435,7 @@ async def record_task_attempt(
         normalized_answer=check.normalized_answer,
         topic_mastery=snapshot,
         plan_updated=plan_updated,
+        reasoning=attempt.reasoning,
         verification=verification_dict,
     )
 

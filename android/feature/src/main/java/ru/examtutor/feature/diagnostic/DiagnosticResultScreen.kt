@@ -233,7 +233,7 @@ private fun DiagnosticResultContent(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Предварительный ориентир по 10 вопросам. Это не прогноз балла на экзамене — только основа для плана.",
+                text = "Предварительный ориентир по итогам диагностики. Это не прогноз балла на экзамене — только основа для плана.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -299,7 +299,7 @@ private fun DiagnosticResultContent(
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.16f)))
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Это ориентир по 10 вопросам, а не экзаменационный балл. Полноценная готовность появится в «Прогрессе» после практики.",
+                        text = "Это ориентир по итогам диагностики, а не экзаменационный балл. Полноценная готовность появится в «Прогрессе» после практики.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.heroOnMuted,
                     )

@@ -52,6 +52,7 @@ interface CatalogRepository {
     suspend fun submitAttempt(
         taskId: String,
         answer: String,
+        reasoning: String? = null,
         mode: TaskMode,
         responseTimeMs: Long? = null,
     ): AppResult<AttemptResult>

@@ -101,7 +101,7 @@ EXTENSION_COLUMNS = {
         "response_time_ms",
         "verification",
     },
-    "task_attempts": {"verification_method", "verification_confidence", "duration_ms"},
+        "task_attempts": {"verification_method", "verification_confidence", "duration_ms", "reasoning"},
     "diagnostic_sessions": {"stop_reason", "confidence"},
 }
 
@@ -689,12 +689,19 @@ def test_migration_0002_upgrade_downgrade_upgrade(monkeypatch):
     try:
         command.upgrade(config, "head")
         version, tables, users_sql, columns = _inspect()
-        assert version == "0002_extension_v2"
+        assert version == "0003_attempt_reasoning"
         assert NEW_TABLES <= tables
         assert len(tables) == 23 + 30  # 22 MVP + 30 новых + alembic_version
         assert "role IN ('student', 'parent', 'admin')" in users_sql
         for table, expected in EXTENSION_COLUMNS.items():
             assert expected <= set(columns[table]), table
+        assert "reasoning" in columns["task_attempts"]
+
+        # 0003_attempt_reasoning: колонка reasoning добавляется и обратимо удаляется.
+        command.downgrade(config, "0002_extension_v2")
+        version, tables, users_sql, columns = _inspect()
+        assert version == "0002_extension_v2"
+        assert "reasoning" not in columns["task_attempts"]
 
         command.downgrade(config, "0001")
         version, tables, users_sql, columns = _inspect()
@@ -707,8 +714,9 @@ def test_migration_0002_upgrade_downgrade_upgrade(monkeypatch):
             assert not (expected & set(columns[table])), table
 
         command.upgrade(config, "head")
-        version, tables, _, _ = _inspect()
-        assert version == "0002_extension_v2"
+        version, tables, _, columns = _inspect()
+        assert version == "0003_attempt_reasoning"
         assert NEW_TABLES <= tables
+        assert "reasoning" in columns["task_attempts"]
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)

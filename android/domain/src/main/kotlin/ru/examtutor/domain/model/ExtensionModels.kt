@@ -244,6 +244,7 @@ data class HistoryPage(
 data class HistoryAttempt(
     val id: String = "",
     val answer: String = "",
+    val reasoning: String = "",
     val isCorrect: Boolean? = null,
     val feedback: String = "",
     val errorType: String? = null,
@@ -307,6 +308,7 @@ data class HistoryDetail(
     val isCorrect: Boolean? = null,
     val score: Double? = null,
     val answer: String? = null,
+    val reasoning: String? = null,
     val normalizedAnswer: String? = null,
     val referenceAnswer: String? = null,
     val correctAnswer: String? = null,

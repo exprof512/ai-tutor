@@ -772,34 +772,41 @@ private fun DiagnosticQuestionBody(
                 }
             }
         } else {
+            if (isOpen) {
+                Text(
+                    text = "В диагностике запиши только итоговый ответ — развёрнутое решение сейчас не требуется.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Space.x2))
+            }
             ExamTextField(
                 value = state.answer,
                 onValueChange = onAnswerChange,
-                label = if (isOpen) "Твой ответ и рассуждение" else "Твой ответ",
+                label = "Твой ответ",
                 placeholder = when {
-                    isOpen -> "Запиши финальный ответ и коротко объясни ход мысли"
                     question.answerFormat == AnswerFormat.DECIMAL -> "Например, 16,12"
                     question.answerFormat == AnswerFormat.INTEGER -> "Например, 42"
-                    else -> "Введи ответ"
+                    else -> "Введи ответ как в условии"
                 },
                 error = state.validationError,
                 helper = when {
                     question.unit != null -> "Единица измерения: ${question.unit}"
-                    isOpen -> "Финальный ответ проверим автоматически, рассуждение поможет тьютору."
-                    else -> "Можно ввести ответ с запятой или точкой."
+                    isOpen -> "В диагностике нужен только итоговый ответ (число)."
+                    question.answerFormat == AnswerFormat.TEXT -> "Введи ответ в том формате, как в условии: число, последовательность цифр или корни через «;»."
+                    question.answerFormat == AnswerFormat.INTEGER -> "Введи целое число; если ответ отрицательный — добавь минус."
+                    question.answerFormat == AnswerFormat.DECIMAL -> "Можно ввести число с запятой или точкой, а также дробь."
+                    else -> ""
                 },
                 enabled = !state.submitting && !state.timeUpHandling,
-                singleLine = !isOpen,
-                minLines = if (isOpen) 2 else 1,
-                maxLines = if (isOpen) 5 else 1,
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = when {
-                        isOpen -> KeyboardType.Text
                         question.answerFormat == AnswerFormat.INTEGER -> KeyboardType.Number
                         question.answerFormat == AnswerFormat.DECIMAL -> KeyboardType.Decimal
                         else -> KeyboardType.Text
                     },
-                    imeAction = if (isOpen) ImeAction.Default else ImeAction.Done,
+                    imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(onDone = { if (state.answer.isNotBlank() && !state.submitting) onSubmit() }),
                 textStyle = MaterialTheme.typography.bodyLarge,

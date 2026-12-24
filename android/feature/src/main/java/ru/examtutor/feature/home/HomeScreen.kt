@@ -456,7 +456,7 @@ private fun HomeContent(
                     QuickAction(
                         icon = Icons.Rounded.AutoAwesome,
                         title = if (profile.diagnosticCompleted) "Диагностика" else "Пройти диагностику",
-                        subtitle = if (profile.diagnosticCompleted) "Проверить себя снова" else "10 вопросов · 15 минут",
+                        subtitle = if (profile.diagnosticCompleted) "Проверить себя снова" else "до 10 вопросов · 15 минут",
                         container = colors.primaryContainer,
                         tint = colors.onPrimaryContainer,
                         onClick = { onOpenDiagnostic(state.activeDiagnosticId) },
@@ -546,9 +546,9 @@ private fun DiagnosticBanner(hasActiveSession: Boolean, onClick: () -> Unit, mod
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (hasActiveSession) {
-                        "Таймер продолжает идти. Вернись и заверши 10 вопросов."
+                        "Таймер продолжает идти. Вернись и заверши диагностику."
                     } else {
-                        "10 вопросов за 15 минут. Покажем сильные темы и соберём личный план."
+                        "До 10 вопросов за 15 минут. Покажем сильные темы и соберём личный план."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onPrimaryContainer.copy(alpha = 0.85f),

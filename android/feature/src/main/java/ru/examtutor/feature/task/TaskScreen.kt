@@ -75,6 +75,7 @@ import ru.examtutor.domain.model.Choice
 import ru.examtutor.domain.model.MasteryStatus
 import ru.examtutor.domain.model.Task
 import ru.examtutor.domain.model.TaskMode
+import ru.examtutor.domain.model.TaskType
 import ru.examtutor.domain.model.TutorMode
 import ru.examtutor.domain.model.TutorSession
 import ru.examtutor.domain.repository.CatalogRepository
@@ -94,7 +95,9 @@ data class TaskUiState(
     val error: AppError? = null,
     val mode: TaskMode = TaskMode.LEARNING,
     val answer: String = "",
+    val reasoning: String = "",
     val inputError: String? = null,
+    val reasoningError: String? = null,
     val submitting: Boolean = false,
     val result: AttemptResult? = null,
     val attemptError: AppError? = null,
@@ -138,6 +141,7 @@ class TaskViewModel @Inject constructor(
             it.copy(
                 mode = mode,
                 inputError = null,
+                reasoningError = null,
                 attemptError = null,
                 actionError = null,
             )
@@ -146,6 +150,10 @@ class TaskViewModel @Inject constructor(
 
     fun onAnswerChange(value: String) {
         _state.update { it.copy(answer = value.take(AnswerUtils.MAX_LENGTH), inputError = null, attemptError = null) }
+    }
+
+    fun onReasoningChange(value: String) {
+        _state.update { it.copy(reasoning = value.take(MAX_REASONING_LENGTH), reasoningError = null, attemptError = null) }
     }
 
     fun selectChoice(key: String) {
@@ -164,6 +172,13 @@ class TaskViewModel @Inject constructor(
             _state.update { it.copy(inputError = validation) }
             return
         }
+        val isOpenResponse = task.taskType == TaskType.OPEN_RESPONSE
+        if (isOpenResponse && current.reasoning.isBlank()) {
+            _state.update {
+                it.copy(reasoningError = "Запиши решение и рассуждение — это обязательная часть развёрнутого ответа.")
+            }
+            return
+        }
         val mode = if (current.mode == TaskMode.LEARNING) TaskMode.PRACTICE else current.mode
         _state.update { it.copy(submitting = true, inputError = null, attemptError = null, actionError = null) }
         viewModelScope.launch {
@@ -172,6 +187,7 @@ class TaskViewModel @Inject constructor(
                 val result = catalog.submitAttempt(
                     taskId = task.id,
                     answer = AnswerUtils.forSubmit(current.answer),
+                    reasoning = current.reasoning.trim().takeIf { isOpenResponse && it.isNotBlank() },
                     mode = mode,
                     responseTimeMs = elapsed,
                 )
@@ -198,6 +214,10 @@ class TaskViewModel @Inject constructor(
     }
 
     fun clearActionError() = _state.update { it.copy(actionError = null) }
+
+    private companion object {
+        const val MAX_REASONING_LENGTH = 4000
+    }
 }
 
 @Composable
@@ -375,13 +395,36 @@ private fun TaskContent(
                             }
                         }
                     } else {
+                        val isOpenResponse = task.taskType == TaskType.OPEN_RESPONSE
+                        if (isOpenResponse) {
+                            Text(
+                                text = "РЕШЕНИЕ И РАССУЖДЕНИЕ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            ExamTextField(
+                                value = state.reasoning,
+                                onValueChange = vm::onReasoningChange,
+                                label = "Решение и рассуждение",
+                                placeholder = "Запиши ход решения по шагам и итоговый ответ",
+                                error = state.reasoningError,
+                                helper = "Решение сохранится в истории. Автоматически проверяется итоговый ответ; соответствие критериям отмечается как ручная проверка.",
+                                enabled = !state.submitting,
+                                singleLine = false,
+                                minLines = 4,
+                                maxLines = 8,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
                         ExamTextField(
                             value = state.answer,
                             onValueChange = vm::onAnswerChange,
-                            label = "Твой ответ",
-                            placeholder = if (task.answerFormat == AnswerFormat.INTEGER) "Например, 24" else "Например, 16,12",
+                            label = if (isOpenResponse) "Итоговый ответ" else "Твой ответ",
+                            placeholder = taskAnswerPlaceholder(task),
                             error = state.inputError,
-                            helper = if (state.mode == TaskMode.EXAM) "Без подсказок и объяснений. Проверка — после сдачи." else "Можно записать дробь, число с запятой или короткий текст.",
+                            helper = taskAnswerHelper(task, state.mode),
                             enabled = !state.submitting,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = when (task.answerFormat) {
@@ -506,6 +549,26 @@ private fun modeDescription(mode: TaskMode): String = when (mode) {
     TaskMode.LEARNING -> "Спокойный темп и максимум поддержки: тьютор ведёт по шагам и объясняет, если непонятно."
     TaskMode.PRACTICE -> "Минимум подсказок: одна подсказка и одно объяснение за сессию. Проверь себя самостоятельно."
     TaskMode.EXAM -> "Режим экзамена: без помощи AI-тьютора. Проверка, эталон и разбор — только после сдачи ответа."
+}
+
+private fun taskAnswerPlaceholder(task: Task): String = when (task.answerFormat) {
+    AnswerFormat.INTEGER -> "Например, 25 или −25"
+    AnswerFormat.DECIMAL -> "Например, 16,12"
+    AnswerFormat.TEXT -> "Введи ответ как в условии"
+    else -> "Введи ответ"
+}
+
+private fun taskAnswerHelper(task: Task, mode: TaskMode): String {
+    if (mode == TaskMode.EXAM) return "Без подсказок и объяснений. Проверка — после сдачи."
+    if (task.taskType == TaskType.OPEN_RESPONSE) {
+        return "Введи только итоговый ответ (число). Решение — в поле выше; оно сохранится в истории."
+    }
+    return when (task.answerFormat) {
+        AnswerFormat.INTEGER -> "Введи целое число; если ответ отрицательный — добавь минус."
+        AnswerFormat.DECIMAL -> "Можно ввести число с запятой или точкой, а также дробь."
+        AnswerFormat.TEXT -> "Введи ответ в формате условия: число, последовательность цифр или корни через «;»."
+        else -> ""
+    }
 }
 
 @Composable

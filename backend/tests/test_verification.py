@@ -242,7 +242,7 @@ def _wrong_equation_rule() -> dict[str, Any]:
 
 @pytest.mark.parametrize(
     "answer",
-    ["2;3", "2; 3", "2, 3", "2,3", "2.0; 3.0", "x=2; x=3", "x = 2; x = 3", "{2; 3}", "[2; 3]", "2;3."],
+    ["2;3", "2; 3", "2.0; 3.0", "x=2; x=3", "x = 2; x = 3", "{2; 3}", "[2; 3]", "2;3."],
 )
 def test_quadratic_correct_root_forms_confirm_programmatically(answer):
     outcome = check_rule(QUAD_RULE, answer)
@@ -302,11 +302,25 @@ def test_quadratic_extra_root_failure_explains_substitution():
     assert any("4" in warning and "не является решением" in warning for warning in outcome.warnings)
 
 
-def test_quadratic_duplicate_root_is_counted_once_with_warning():
+def test_quadratic_duplicate_root_is_rejected():
     outcome = check_rule(QUAD_RULE, "2;3;3")
-    assert outcome.confirmed is True
+    assert outcome.confirmed is False
     assert outcome.details["duplicates"] == 1
-    assert any("Повторяющиеся корни" in warning for warning in outcome.warnings)
+    assert any("повтор" in warning.lower() or "дубл" in warning.lower() for warning in outcome.warnings)
+
+
+@pytest.mark.parametrize("answer", ["2, 3", "2,3"])
+def test_quadratic_comma_is_decimal_not_root_separator(answer):
+    # «2,3» — десятичная дробь 2,3, а не корни 2 и 3; задание требует «;».
+    outcome = check_rule(QUAD_RULE, answer)
+    assert outcome.confirmed is False
+
+
+def test_single_root_equations_reject_duplicate_root():
+    assert check_rule(ALGEBRA_01_RULE, "25").confirmed is True
+    assert check_rule(ALGEBRA_01_RULE, "25;25").confirmed is False
+    assert check_rule(ALGEBRA_02_RULE, "15").confirmed is True
+    assert check_rule(ALGEBRA_02_RULE, "15;15").confirmed is False
 
 
 def test_parse_root_set_handles_comma_ambiguity_and_labels():
@@ -319,6 +333,11 @@ def test_parse_root_set_handles_comma_ambiguity_and_labels():
     assert len(decimal_single) == 1 and len(decimal_single[0]) == 1
     assert float(decimal_single[0][0]) == pytest.approx(2.5)
     assert [[str(x) for x in alt] for alt in parse_root_set("x=2; x=3", expected_count=2)] == [["2", "3"]]
+    strict = parse_root_set("2,3", expected_count=2, allow_comma=False)
+    assert len(strict) == 1 and len(strict[0]) == 1
+    assert float(strict[0][0]) == pytest.approx(2.3)
+    with pytest.raises(ExpressionError):
+        parse_root_set("2, 3", expected_count=2, allow_comma=False)
     with pytest.raises(ExpressionError):
         parse_root_set("abc")
 
@@ -885,8 +904,8 @@ async def test_engine_conflict_reference_true_programmatic_false_needs_review():
 async def test_engine_programmatic_overrides_reference_false_with_warning():
     engine = VerificationEngine()
     task = fake_content_task("oge-quadratic-roots")
-    # «2, 3» эталонный text-чекер не принимает (ожидается «2;3»), SymPy — принимает.
-    result = await engine.verify_task_answer(None, task, "2, 3", context={"rules": [QUAD_RULE]})
+    # «x=2; x=3» эталонный text-чекер не принимает (ожидается «2;3»), SymPy — принимает.
+    result = await engine.verify_task_answer(None, task, "x=2; x=3", context={"rules": [QUAD_RULE]})
     assert result.is_correct is True
     assert result.verification_method == "programmatic"
     assert result.verification_level == 2
@@ -1667,7 +1686,7 @@ async def test_conflict_and_override_persist_quality_events(db_factory):
 
         # 2) reference=False, programmatic=True → is_correct=True, programmatic + warning + event (medium).
         override = await engine.verify_task_answer(
-            db, task, "2, 3", user_id=ids["user_id"], context={"rules": [QUAD_RULE]}
+            db, task, "x=2; x=3", user_id=ids["user_id"], context={"rules": [QUAD_RULE]}
         )
         assert override.is_correct is True
         assert override.verification_method == "programmatic"

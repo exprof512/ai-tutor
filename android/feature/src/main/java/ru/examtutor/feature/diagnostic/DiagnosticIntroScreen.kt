@@ -337,7 +337,7 @@ fun DiagnosticIntroScreen(
                             Spacer(Modifier.height(14.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PillTag(
-                                    text = "10 вопросов",
+                                    text = "до 10 вопросов",
                                     icon = Icons.Rounded.AutoAwesome,
                                     containerColor = colors.surface.copy(alpha = 0.75f),
                                     contentColor = colors.onSurface,

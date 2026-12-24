@@ -291,7 +291,7 @@ private fun ReadinessArt() {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Schedule, null, tint = colors.onAccentContainer, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("10 вопросов · 15 минут", style = MaterialTheme.typography.labelMedium, color = colors.onAccentContainer)
+                Text("до 10 вопросов · 15 минут", style = MaterialTheme.typography.labelMedium, color = colors.onAccentContainer)
             }
         }
     }

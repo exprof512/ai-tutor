@@ -524,6 +524,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.attemptDetailItems(de
                 Spacer(Modifier.height(3.dp))
                 MathText(text = detail.answer!!, style = MaterialTheme.typography.bodyLarge, color = ExamTheme.colors.onSurface)
             }
+            if (!detail.reasoning.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(text = "РЕШЕНИЕ И РАССУЖДЕНИЕ", style = MaterialTheme.typography.labelSmall, color = ExamTheme.colors.muted)
+                Spacer(Modifier.height(3.dp))
+                MathText(text = detail.reasoning!!, style = MaterialTheme.typography.bodyMedium, color = ExamTheme.colors.onSurface)
+            }
             val correct = detail.correctAnswer ?: detail.referenceAnswer
             if (!correct.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))

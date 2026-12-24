@@ -547,7 +547,7 @@ fun GoalSetupScreen(
 
                 if (!vm.editMode) {
                     Text(
-                        text = "Дальше — короткая диагностика: 10 вопросов за 15 минут. Она покажет сильные темы и поможет собрать личный план.",
+                        text = "Дальше — короткая диагностика: до 10 вопросов за 15 минут. Она покажет сильные темы и поможет собрать личный план.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
