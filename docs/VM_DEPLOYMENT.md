@@ -6,7 +6,7 @@
 > **не работают**. Актуальный работающий стенд в РФ — **`194.226.121.192`**, см.
 > [`RF_VM_DEPLOYMENT.md`](RF_VM_DEPLOYMENT.md); актуальный APK —
 > `http://194.226.121.192/admin/assets/ekzamtutor-1.0.0-staging.apk`
-> (SHA-256 `126c899d…42c8fe`).
+> (SHA-256 `88bfadf4…62a406`).
 
 > **Обновление Release 1.0 (2026-12-24, позже первого развёртывания):** стенд обновлён до ветки
 > `release/1.0.0` (бренд «ЭкзамТьютор», `APP_VERSION=1.0.0`, `BILLING_ENABLED=false`, free-режим;
@@ -27,7 +27,7 @@
 | Health / readiness | `http://185.37.228.128/healthz` · `http://185.37.228.128/readyz` |
 | Swagger | `http://185.37.228.128/docs` |
 | Админ-панель | `http://185.37.228.128/admin/` |
-| APK для внутреннего теста (Release 1.0 staging) | `http://185.37.228.128/admin/assets/ekzamtutor-1.0.0-staging.apk` (21 427 570 байт, SHA-256 `3847A15C…F24C1`; debug-подпись, `ru.examtutor.app.staging`, HTTP-IP ВМ, **не для магазинов**) |
+| APK для внутреннего теста (Release 1.0 staging) | `http://185.37.228.128/admin/assets/ekzamtutor-1.0.0-staging.apk` (21 714 081 байт, SHA-256 `3847A15C…F24C1`; debug-подпись, `ru.examtutor.app.staging`, HTTP-IP ВМ, **не для магазинов**) |
 | ВМ | `root@185.37.228.128`, Ubuntu 22.04.1 LTS, 1 vCPU, 970 MiB RAM + 1.6 GiB swap, 8.8 GiB диск |
 | Каталог деплоя | `/opt/exam-tutor` (права 700; `.env`/`.env.docker` — 600) |
 

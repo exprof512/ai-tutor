@@ -1,4 +1,4 @@
-﻿package ru.examtutor.domain.util
+package ru.examtutor.domain.util
 
 import ru.examtutor.domain.model.AnswerFormat
 import ru.examtutor.domain.model.AppError
@@ -199,19 +199,32 @@ object TutorRules {
     }
 
     /**
-     * In practice mode only one hint is allowed per session; after using it (or after a 409)
-     * the button is disabled. Learning mode keeps the hint ladder available.
+     * Кнопка «Подсказка» доступна, пока сервер разрешает шаг помощи:
+     * learning — до 3 шагов помощи и пока есть подсказки лестницы; practice — 1 подсказка.
+     * После 409/локального лимита кнопка также гаснет.
      */
     fun hintDisabled(session: TutorSession?, hintLimitHit: Boolean): Boolean {
         if (session == null) return true
         if (hintLimitHit) return true
-        return session.mode == TutorMode.PRACTICE && session.hintsUsed >= 1
+        return !session.canHint || !canInteract(session)
     }
 
+    /** «Объясни» — один раз за задачу (в learning и practice); тоже расходует шаг помощи. */
+    @Suppress("UNUSED_PARAMETER")
     fun explainDisabled(session: TutorSession?, explainUsed: Boolean, explainLimitHit: Boolean): Boolean {
         if (session == null) return true
         if (explainLimitHit) return true
-        return session.mode == TutorMode.PRACTICE && explainUsed
+        return !session.canExplain || !canInteract(session)
+    }
+
+    fun attemptsLeft(session: TutorSession?): Int {
+        val s = session ?: return 0
+        return (s.attemptsLimit - s.attempts).coerceAtLeast(0)
+    }
+
+    fun helpLeft(session: TutorSession?): Int {
+        val s = session ?: return 0
+        return (s.helpLimit - s.hintsUsed).coerceAtLeast(0)
     }
 
     fun canRewind(session: TutorSession?): Boolean = session != null && session.canRewind
@@ -224,9 +237,11 @@ object TutorRules {
 
     fun hintLimitMessage(error: AppError): String = when {
         error is AppError.Api && error.code == "explain_limit_reached" ->
-            "В режиме практики объяснение можно запросить только один раз."
+            "Объяснение уже было. Попробуй применить его и записать ответ."
+        error is AppError.Api && error.code == "help_limit_reached" ->
+            "Шаги помощи закончились. Запиши ответ или открой разбор."
         error is AppError.Api && error.code == "hint_limit_reached" ->
-            "В режиме практики доступна только одна подсказка. Попробуй решить сам или попроси разбор после попытки."
+            "Подсказки по шагам закончились. Запиши ответ или открой разбор."
         else -> error.userMessage
     }
 }

@@ -86,7 +86,7 @@
       с автообновлением (`LifecycleEventEffect ON_RESUME`) — проверено на RF-стенде: счётчик 1→0,
       запись «С тьютором» исчезла без ручного обновления; ошибка удаления показывается.
 - [x] Unit-тесты: **29 passed** (domain); `assembleStaging`, `assembleRelease`, `bundleRelease`
-      — BUILD SUCCESSFUL (см. `data/logs/android-release1-final-build2.log`).
+      — BUILD SUCCESSFUL (см. `data/logs/android-learning-release-build.log`).
 - [x] Release/build config: `versionCode=10000`, `versionName=1.0.0`; staging `.staging` +
       debug-подпись + HTTP-IP только в staging/debug; release HTTPS-only, `isDebuggable=false`;
       `API_BASE_URL` из единого параметра; release с `http://` отклоняется; пустой URL → понятная
@@ -137,14 +137,14 @@
 
 ## 7. Тесты и артефакты (фактические)
 
-- Backend: **338 passed** (2026-12-24, 128.25 s, `data/logs/pytest-release1-final.log`) — включая
+- Backend: **357 passed** (2026-12-24, 82.05 s, `data/logs/pytest-learning-full.log`) — включая
   `test_delete_tutor_session_owner_only_and_detaches_attempts`.
 - Android: **29** domain unit-test passed; `assembleStaging` / `assembleRelease` / `bundleRelease`
   BUILD SUCCESSFUL; `lintRelease` — 0 errors / 24 warnings; staging APK установлен/запущен на
   эмуляторе (VM staging), удаление диалога и автообновление истории проверены.
 - Аудит заданий: `qa/audit_tasks.py` — 31 задание, **0 issues** против free-mode RF-ВМ
   (`data/logs/task-audit-rf2.log`, fastembed RAG + live DeepSeek; ранее также `task-audit-vm-release1.log`).
-- Артефакты: `dist/ekzamtutor-1.0.0-staging.apk` (21 427 570 Б, debug, SHA-256 `126c899d…42c8fe`; RF-сборка под `194.226.121.192`, файл скачан по публичному URL и SHA совпал), `dist/ekzamtutor-1.0.0-release-unsigned.apk` (13 979 130 Б, SHA `a8928bbf…daf2`), `dist/ekzamtutor-1.0.0-release-unsigned.aab` (13 614 735 Б, SHA `0b442982…7175`); `dist/SHA256SUMS`.
+- Артефакты: `dist/ekzamtutor-1.0.0-staging.apk` (21 714 081 Б, debug, SHA-256 `88bfadf4…62a406`; RF-сборка под `194.226.121.192`, файл скачан по публичному URL и SHA совпал), `dist/ekzamtutor-1.0.0-release-unsigned.apk` (13 995 514 Б, SHA `466a6065…eb09`), `dist/ekzamtutor-1.0.0-release-unsigned.aab` (13 618 668 Б, SHA `439f8689…bca6`); `dist/SHA256SUMS`.
 
 ## 8. Go / No-Go
 
@@ -175,3 +175,31 @@
       `/opt/amnezia`, `/opt/containerd`; `exam-tutor`-следов нет.
 - [ ] Production по-прежнему NO-GO: нет домена/HTTPS, release-ключа, юридической готовности,
       согласий/возрастного gate, публичных URL, аккаунтов магазинов, offsite/внешнего мониторинга.
+
+## 10. Learning-flow fix (Release 1.1, 2026-12-24) — выполнено
+
+- [x] Вопрос/просьба о помощи отделены от ответа (`intents.py`): «не понимаю» не увеличивает
+      `attempts`, не создаёт `TaskAttempt`/ошибку, не вызывает Evaluator/Verification; ответ —
+      следующий шаг авторской помощи. `solve_request` («сдаюсь/покажи решение») не проверяется.
+- [x] Лимиты: 3 попытки ответа; 3 шага помощи в learning (максимум 1 «Объясни»); 2 шага в practice;
+      после лимита — детерминированная граница без AI-вызовов и без роста счётчиков; повтор не
+      плодит сообщения.
+- [x] «Разобрать решение» (`action="solve"`): подтверждение в Android; детерминированный
+      проверенный разбор + эталон; `solution_shown`; не считается попыткой/решённой задачей; сессия
+      закрывается; доступно `rewind`.
+- [x] Эталон больше не утекает на 1–2-й неверной попытке: `verification=null` у промежуточных
+      `text`-ответов (включая старые сохранённые сообщения при сериализации); карточка «Проверка
+      ответа» в UI — только для `solution`/верного ответа. `0/1` неверные — без `-25`.
+- [x] Android: счётчики «Попытки X из 3 · Помощь Y из 3» вместо «Прогресс решения N%» и «Шаг N»;
+      подписи про помощь; кнопка «Разобрать решение» с диалогом; placeholder «Твой ответ или
+      вопрос…»; `can_hint/can_explain/can_solve` из API.
+- [x] Тесты: backend **357 passed** (19 новых в `test_tutor_learning.py`); live E2E на
+  `194.226.121.192` (3 помощи → 0 попыток; 1–2 ошибки без эталона; 3-я → разбор; solve; explain);
+  Android **29 unit passed**, lint **0 errors / 24 warnings**, staging/release/AAB
+  BUILD SUCCESSFUL; UI-прогон на эмуляторе (помощь, лимит помощи, неверный ответ без эталона,
+  диалог разбора → разбор с эталоном) — см. `TESTING.md §14`.
+- [x] Задеплоено на RF-стенд `194.226.121.192` (backend пересобран/перезапущен, новый staging APK
+  `88bfadf4…62a406` опубликован); production-публикация не выполнялась (домен/TLS/ключ/юрист — как
+  прежде).
+- [ ] Полный UI-прогон 3 неверных попыток и practice-режима на устройстве; кириллический ввод
+  через UI-автоматизацию ADB — ограничение инструмента, не приложения (фразы проверены API).

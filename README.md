@@ -29,8 +29,9 @@ fail2ban, ufw (22/80/443); стек: PostgreSQL 16 + Redis 7 + Qdrant + FastAPI 
 
 - **API:** `http://194.226.121.192/api/v1/` · `/healthz` · `/readyz` (DB/Redis/Qdrant/AI = true) · Swagger `/docs` (staging; в production отключается)
 - **Админ-панель:** `http://194.226.121.192/admin/` — email `admin@examtutor.local`; пароль генерируется при развёртывании и лежит в `/opt/exam-tutor/.env` (root, 600): `ssh root@194.226.121.192 "grep '^ADMIN_PASSWORD=' /opt/exam-tutor/.env"`. Не публикуйте его.
-- **APK для внутреннего теста (staging, Release 1.0):** `http://194.226.121.192/admin/assets/ekzamtutor-1.0.0-staging.apk` — 21 427 570 байт, SHA-256 `126c899d…42c8fe`; debug-подпись, applicationId `ru.examtutor.app.staging`, `API_BASE_URL=http://194.226.121.192/api/v1/`. **Не для магазинов.** Исходник — `dist/ekzamtutor-1.0.0-staging.apk` (тот же SHA-256).
+- **APK для внутреннего теста (staging, Release 1.0):** `http://194.226.121.192/admin/assets/ekzamtutor-1.0.0-staging.apk` — 21 714 081 байт, SHA-256 `88bfadf4…62a406`; debug-подпись, applicationId `ru.examtutor.app.staging`, `API_BASE_URL=http://194.226.121.192/api/v1/`. **Не для магазинов.** Исходник — `dist/ekzamtutor-1.0.0-staging.apk` (тот же SHA-256).
 - **Проверено:** `/healthz` `version=1.0.0`; RAG fastembed 52 чанка; `/billing/plans` и админ-plans → 403 `billing_disabled`; аудит 31 задания — 0 issues (live DeepSeek); регистрация/вход; staging APK на эмуляторе Android 15: онбординг → вход → Home → профиль без биллинга → история → удаление диалога тьютора с автообновлением; backup с проверкой SHA-256 и восстановление БД; reboot.
+- **Новая логика обучения (2026-12-24):** вопрос/«не понимаю» — это помощь, а не попытка: `attempts` не растёт, «Ответ неверный» и эталон не показываются; лимиты **3 попытки ответа / 3 шага помощи** (максимум 1 «Объясни»); эталон открывается только после 3 неверных попыток или по кнопке **«Разобрать решение»** (с подтверждением). Проверено live на ВМ и в UI; см. [`TESTING.md`](docs/TESTING.md) §14, [`API.md`](docs/API.md).
 - **Бэкапы:** `/var/backups/exam-tutor/` (daily cron 03:30 UTC; retention 14 дней; checksums; локально на ВМ, без offsite). Healthcheck — cron каждые 5 минут; логи `/var/log/exam-tutor/`.
 - **Старая ВМ `185.37.228.128` очищена 2026-12-24:** удалены все контейнеры/volumes/network/образы и `/opt/exam-tutor`; оставлен только сторонний `amnezia-xray`. Документ [`docs/VM_DEPLOYMENT.md`](docs/VM_DEPLOYMENT.md) — исторический (до очистки).
 
@@ -323,12 +324,12 @@ exam-tutor/
 
 | Что | Команда | Статус |
 |---|---|---|
-| Backend pytest (Release 1.0) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final` | **338 passed, 0 failed** (128.25 s; лог `data/logs/pytest-release1-final.log`) |
+| Backend pytest (Release 1.0) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final` | **357 passed, 0 failed** (82.05 s; лог `data/logs/pytest-learning-full.log`) |
 | Аудит 31 задания (API, локально и ВМ) | `backend\.venv\Scripts\python.exe qa\audit_tasks.py` | **31 задание, 0 issues**; 17 пограничных форматов + 4 open-response + 422-пробы; [TASK_AUDIT](docs/TASK_AUDIT.md), `data/logs/task-audit-local-fixed.log`, `task-audit-vm-fixed.log` |
 | API E2E (MVP-регрессия) | `backend\.venv\Scripts\python.exe scripts\smoke_e2e.py` | **ALL PASS** на Docker Compose (`data/logs/smoke-e2e-baseline-docker.log`) |
 | API E2E v2 | `backend\.venv\Scripts\python.exe scripts\smoke_e2e_v2.py` | **ALL PASS (v2)** на Docker Compose (`data/logs/smoke-e2e-v2-docker-final.log`), host (`smoke-e2e-v2-final.log`); 100+ проверок |
 | Android unit (domain) | `cd android; .\gradlew.bat --no-daemon --no-watch-fs :domain:test` | **29 passed** (16 `ExtensionRulesTest` + 13 `RulesTest`) |
-| Android Release 1.0 | `cd android; .\gradlew.bat --no-daemon --no-watch-fs testDebugUnitTest assembleStaging assembleRelease bundleRelease` | **29 unit passed; BUILD SUCCESSFUL**; staging APK 21 427 570 Б (debug), release APK/AAB без подписи и URL; `lintRelease` — BUILD SUCCESSFUL, 0 errors / 24 warnings; артефакты — `dist/` + `SHA256SUMS`; см. [TESTING §12](docs/TESTING.md) |
+| Android Release 1.0 | `cd android; .\gradlew.bat --no-daemon --no-watch-fs testDebugUnitTest assembleStaging assembleRelease bundleRelease` | **29 unit passed; BUILD SUCCESSFUL**; staging APK 21 714 081 Б (debug), release APK/AAB без подписи и URL; `lintRelease` — BUILD SUCCESSFUL, 0 errors / 24 warnings; артефакты — `dist/` + `SHA256SUMS`; см. [TESTING §12](docs/TESTING.md) |
 | Эмулятор | AVD `examTutor` (Android 15), скриншоты в [docs/assets/](docs/assets/) | Student + parent сценарии v2 на live backend; см. [docs/TESTING.md](docs/TESTING.md) §9.4 |
 | DeepSeek live | `scripts/smoke_ai.py` + live E2E | **OK**: 27 вызовов, 83 785 prompt + 5 544 completion токенов, ≈$0.015644; `deepseek-flash`, prompt 1.0.0; полный диалог tutor + evaluator в E2E; ключ не логируется |
 | Docker Compose | `docker compose --env-file .env.docker up -d --build` | **Проверено**: postgres/redis/qdrant/backend healthy; `/readyz` DB/Redis/Qdrant/AI=true; миграции+seed+RAG fastembed (52 points); `/admin/` |

@@ -9,7 +9,7 @@
 > **Текущий стенд (2026-12-24):** `http://194.226.121.192/` (ВМ в РФ, Ubuntu 26.04, fastembed RAG,
 > DeepSeek live, `APP_ENV=staging`, `BILLING_ENABLED=false`, backup/restore и reboot проверены).
 > Внутренний staging APK: `http://194.226.121.192/admin/assets/ekzamtutor-1.0.0-staging.apk`
-> (SHA-256 `126c899d…42c8fe`). Прежняя ВМ `185.37.228.128` очищена. Это по-прежнему **не
+> (SHA-256 `88bfadf4…62a406`). Прежняя ВМ `185.37.228.128` очищена. Это по-прежнему **не
 > production** и не готовый к магазинам артефакт.
 
 ## 1. Идентичность и сборка

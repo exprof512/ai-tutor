@@ -93,8 +93,8 @@ ssh root@194.226.121.192 "grep '^ADMIN_PASSWORD=' /opt/exam-tutor/.env"
 
 ## 4. Android staging APK для этого стенда
 
-- Файл: `dist/ekzamtutor-1.0.0-staging.apk` — 21 427 570 Б,
-  SHA-256 `126c899d241fe5da895a17bc60af97aae3e886a585a7d32ab41fe6f47742c8fe`.
+- Файл: `dist/ekzamtutor-1.0.0-staging.apk` — 21 714 081 Б,
+  SHA-256 `88bfadf4b73118aead80d3b5f63a25cb1a5131271223c0cb38e0e0b7e362a406`.
 - Собран `:app:assembleStaging -Pexamtutor.apiBaseUrl=http://194.226.121.192/api/v1/`;
   `applicationId=ru.examtutor.app.staging`, debug-подпись, label «ЭкзамТьютор», `versionCode=10000`,
   `versionName=1.0.0-staging`.

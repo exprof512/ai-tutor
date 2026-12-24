@@ -94,12 +94,25 @@ class RulesTest {
             status = TutorStatus.ACTIVE,
             task = null,
             hintsUsed = 1,
+            canHint = false,
+            attempts = 1,
+            attemptsLimit = 3,
+            helpLimit = 2,
         )
         assertThat(TutorRules.canInteract(practice)).isTrue()
         assertThat(TutorRules.hintDisabled(practice, hintLimitHit = false)).isTrue()
         assertThat(TutorRules.explainDisabled(practice, explainUsed = false, explainLimitHit = false)).isFalse()
-        assertThat(TutorRules.explainDisabled(practice, explainUsed = true, explainLimitHit = false)).isTrue()
-        assertThat(TutorRules.hintDisabled(practice.copy(mode = TutorMode.LEARNING), hintLimitHit = false)).isFalse()
+        assertThat(
+            TutorRules.explainDisabled(practice.copy(canExplain = false), explainUsed = true, explainLimitHit = false),
+        ).isTrue()
+        assertThat(
+            TutorRules.hintDisabled(
+                practice.copy(mode = TutorMode.LEARNING, canHint = true),
+                hintLimitHit = false,
+            ),
+        ).isFalse()
+        assertThat(TutorRules.attemptsLeft(practice)).isEqualTo(2)
+        assertThat(TutorRules.helpLeft(practice)).isEqualTo(1)
     }
 
     @Test fun `tutor finished state blocks input and explains statuses`() {

@@ -68,7 +68,9 @@ from app.services.ai.schemas import EvaluatorResult, TutorTurn
 from app.services.ai.service import AIService, get_ai_service
 from app.services.rag.service import RAGService, get_rag_service
 from app.services.tutor import fallbacks
+from app.services.tutor.intents import classify_message_intent
 from app.services.tutor.state import (
+    MAX_EXPLAINS,
     MAX_PRACTICE_EXPLAINS,
     MAX_PRACTICE_HINTS,
     RECENT_HISTORY_LIMIT,
@@ -78,6 +80,7 @@ from app.services.tutor.state import (
     can_rewind,
     derive_state_from_messages,
     find_rewind_pair,
+    help_limit_for,
     next_hint_for,
     progress_for,
     state_from_session,
@@ -87,6 +90,16 @@ logger = logging.getLogger("app.tutor.service")
 
 _VALID_MODES = {"learning", "practice"}
 _URL_RE = re.compile(r"https?://", re.IGNORECASE)
+
+# Тексты детерминированных ответов тьютора (без AI и без проверки ответа).
+HELP_LIMIT_TEXT = "Шаги помощи закончились. Запиши свой ответ или открой разбор."
+HELP_EXHAUSTED_TEXT = (
+    "Пошаговые подсказки уже открыты. Нажми «Объясни» или запиши свой ответ."
+)
+SOLVE_REQUEST_TEXT = (
+    "Чтобы открыть полное решение и правильный ответ, нажми «Разобрать решение» "
+    "под полем ввода. Это отдельный шаг — он не считается ошибкой."
+)
 
 
 def _utcnow() -> datetime:
@@ -327,6 +340,61 @@ class TutorService:
             sources = []
         return rag_block, sources
 
+    @staticmethod
+    def _assistant_hint_count(messages: list[TutorMessage]) -> int:
+        return sum(
+            1 for m in messages if m.role == "assistant" and m.kind == "hint"
+        )
+
+    async def _persist_notice(
+        self,
+        session: TutorSession,
+        state: TutorState,
+        user_content: str,
+        assistant_content: str,
+    ) -> TutorSessionOut:
+        """Короткий детерминированный ответ без AI, попытки и проверки.
+
+        Используется для границы помощи и подсказки «нажми Разобрать решение».
+        Повтор того же сообщения не плодит одинаковые пары в истории и не
+        вызывает AI: возвращаем текущую сессию.
+        """
+        ordered = self._ordered_messages(session)
+        last = next(
+            (m for m in reversed(ordered) if m.role == "assistant"), None
+        )
+        if last is not None and (last.content or "").strip() == assistant_content:
+            return self._to_out(session)
+        now = _utcnow()
+        new_state = TutorState(**state.as_dict())
+        user_msg = TutorMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="user",
+            kind="text",
+            content=user_content[:1000],
+            sources=None,
+            created_at=now,
+        )
+        assistant = TutorMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="assistant",
+            kind="text",
+            content=assistant_content,
+            hint=None,
+            explanation=None,
+            next_question=None,
+            status="in_progress",
+            progress=new_state.progress,
+            sources=[],
+            evaluation=None,
+            snapshot=new_state.as_dict(),
+            task_attempt_id=None,
+            created_at=now + timedelta(milliseconds=1),
+        )
+        return await self._persist_turn(session, new_state, user_msg, assistant)
+
     # ================================================================ create
     async def create_session(self, user: User, payload: TutorSessionCreate) -> TutorSessionOut:
         if payload.mode == "exam":
@@ -517,6 +585,19 @@ class TutorService:
             return await self._handle_hint(user, session, task, ctx, state, messages)
         if payload.action == "explain":
             return await self._handle_explain(user, session, task, ctx, state, messages)
+        if payload.action == "solve":
+            return await self._handle_solve(user, session, task, ctx, state, messages)
+        # Свободный текст: сначала отличаем вопрос/просьбу о помощи от ответа.
+        content = (payload.content or "").strip()
+        intent = classify_message_intent(content)
+        if intent == "solve_request":
+            return await self._persist_notice(
+                session, state, content, SOLVE_REQUEST_TEXT
+            )
+        if intent == "help":
+            return await self._handle_help(
+                user, session, task, ctx, state, messages, payload, content
+            )
         return await self._handle_answer(user, session, task, ctx, state, messages, payload)
 
     # --------------------------------------------------------------- hint
@@ -530,6 +611,7 @@ class TutorService:
         messages: list[TutorMessage],
     ) -> TutorSessionOut:
         ladder = list(ctx.hint_ladder or [])
+        help_limit = help_limit_for(session.mode)
         explicit_hints = sum(
             1 for m in messages if m.role == "assistant" and m.kind == "hint"
         )
@@ -539,6 +621,10 @@ class TutorService:
                 "В режиме практики доступна только одна подсказка за сессию.",
                 409,
             )
+        if state.hints_used >= help_limit:
+            raise AppError("help_limit_reached", HELP_LIMIT_TEXT, 409)
+        if state.hint_index >= len(ladder):
+            raise AppError("hint_limit_reached", HELP_EXHAUSTED_TEXT, 409)
         hint, exhausted = next_hint_for(state, ladder)
         if hint and leaks_answer(hint, ctx):
             # Контент-баг/подмена: не показываем утечку.
@@ -571,6 +657,12 @@ class TutorService:
         else:
             message = hint
             next_question = "Попробуй применить подсказку и запиши следующий шаг."
+
+        if new_state.hints_used >= help_limit:
+            message = (
+                f"{message}\n\nЭто был последний шаг помощи. "
+                "Теперь запиши ответ или открой разбор."
+            )
 
         now = _utcnow()
         user_msg = TutorMessage(
@@ -630,13 +722,13 @@ class TutorService:
         state: TutorState,
         messages: list[TutorMessage],
     ) -> TutorSessionOut:
-        explain_count = sum(
-            1 for m in messages if m.role == "assistant" and m.kind == "explanation"
-        )
-        if session.mode == "practice" and explain_count >= MAX_PRACTICE_EXPLAINS:
+        help_limit = help_limit_for(session.mode)
+        if state.hints_used >= help_limit:
+            raise AppError("help_limit_reached", HELP_LIMIT_TEXT, 409)
+        if state.explain_count >= MAX_EXPLAINS:
             raise AppError(
                 "explain_limit_reached",
-                "В режиме практики объяснение доступно только один раз за сессию.",
+                "Объяснение уже было. Попробуй применить его и записать ответ.",
                 409,
             )
         ladder = list(ctx.hint_ladder or [])
@@ -676,10 +768,15 @@ class TutorService:
             logger.warning("Explainer: answer leak/empty; using verified concept fallback")
             response = fallback_explainer(ctx, next_hint=hint_for_prompt, mode=session.mode)
             explain_meta = None
+        if state.hints_used + 1 >= help_limit:
+            response.explanation = (
+                f"{response.explanation}\n\nЭто был последний шаг помощи. "
+                "Теперь запиши ответ или открой разбор."
+            )
 
         new_state = TutorState(**state.as_dict())
         new_state.hints_used = state.hints_used + 1
-        new_state.explain_count = explain_count + 1
+        new_state.explain_count = state.explain_count + 1
         new_state.help_level = max(state.help_level, 2)
         new_state.current_step = state.current_step + 1
         new_state.progress = progress_for(
@@ -738,6 +835,190 @@ class TutorService:
                 ).to_dict()
         except Exception:  # noqa: BLE001
             logger.warning("tutor_explain_verification_failed", exc_info=True)
+        return await self._persist_turn(session, new_state, user_msg, assistant)
+
+    # ---------------------------------------------------------------- help
+    async def _handle_help(
+        self,
+        user: User,
+        session: TutorSession,
+        task: Task,
+        ctx: TaskContext,
+        state: TutorState,
+        messages: list[TutorMessage],
+        payload: TutorMessageCreate,
+        content: str,
+    ) -> TutorSessionOut:
+        """Вопрос/просьба о помощи: без проверки, без попытки и без AI-спама.
+
+        Свободный вопрос расходует один шаг помощи и возвращает следующую
+        авторскую подсказку (kind='hint'). Это не TaskAttempt, не ошибка и не
+        verification; эталон не раскрывается. После лимита — детерминированная
+        граница, без новых AI-вызовов.
+        """
+        help_limit = help_limit_for(session.mode)
+        if state.hints_used >= help_limit:
+            return await self._persist_notice(session, state, content, HELP_LIMIT_TEXT)
+        if session.mode == "practice":
+            explicit_hints = self._assistant_hint_count(messages)
+            if explicit_hints >= MAX_PRACTICE_HINTS:
+                if state.explain_count < MAX_EXPLAINS:
+                    return await self._persist_notice(
+                        session,
+                        state,
+                        content,
+                        "Подсказка в практике уже была. Нажми «Объясни», чтобы "
+                        "разобрать метод, или запиши свой ответ.",
+                    )
+                return await self._persist_notice(session, state, content, HELP_LIMIT_TEXT)
+        ladder = list(ctx.hint_ladder or [])
+        if state.hint_index >= len(ladder):
+            return await self._persist_notice(session, state, content, HELP_EXHAUSTED_TEXT)
+
+        hint, _exhausted = next_hint_for(state, ladder)
+        if hint and leaks_answer(hint, ctx):
+            logger.warning("Tutor help: ladder hint leaks the answer; using safe general hint")
+            hint = None
+        new_state = TutorState(**state.as_dict())
+        new_state.hints_used = state.hints_used + 1
+        new_state.help_level = max(state.help_level, 2)
+        new_state.current_step = state.current_step + 1
+        new_state.hint_index = min(len(ladder), state.hint_index + 1)
+        new_state.progress = progress_for(
+            new_state.attempts, new_state.hints_used, new_state.help_level, status="active"
+        )
+        new_state.status = "active"
+
+        if hint:
+            message = f"Понимаю. Давай разберёмся по шагам.\n\n{hint}"
+            next_question = "Попробуй применить подсказку и записать следующий шаг."
+        else:
+            message = (
+                "Понимаю. Давай разберёмся по шагам: что известно из условия "
+                "и что нужно найти?"
+            )
+            next_question = "Что известно из условия и что нужно найти?"
+        if new_state.hints_used >= help_limit:
+            message = (
+                f"{message}\n\nЭто был последний шаг помощи. "
+                "Теперь запиши ответ или открой разбор."
+            )
+
+        now = _utcnow()
+        user_msg = TutorMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="user",
+            kind="text",
+            content=content[:1000],
+            sources=None,
+            created_at=now,
+        )
+        assistant = TutorMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="assistant",
+            kind="hint",
+            content=message,
+            hint=hint,
+            explanation=None,
+            next_question=next_question,
+            status="in_progress",
+            progress=new_state.progress,
+            sources=[],
+            evaluation=None,
+            snapshot=new_state.as_dict(),
+            task_attempt_id=None,
+            created_at=now + timedelta(milliseconds=1),
+        )
+        if hint is not None:
+            assistant.provider = "content"
+            assistant.model = "authored-hint"
+            assistant.prompt_version = "curated-content-v1"
+            assistant.response_time_ms = 0
+            try:
+                from app.services.verification import curated_message_verification
+
+                assistant.verification = curated_message_verification(
+                    kind="hint",
+                    explanation=message,
+                    sources=[],
+                    warnings=[
+                        "Подсказка из проверенной лестницы; полное решение намеренно не раскрыто."
+                    ],
+                ).to_dict()
+            except Exception:  # noqa: BLE001
+                logger.warning("tutor_help_verification_failed", exc_info=True)
+        user_msg.response_time_ms = payload.response_time_ms
+        return await self._persist_turn(session, new_state, user_msg, assistant)
+
+    # --------------------------------------------------------------- solve
+    async def _handle_solve(
+        self,
+        user: User,
+        session: TutorSession,
+        task: Task,
+        ctx: TaskContext,
+        state: TutorState,
+        messages: list[TutorMessage],
+    ) -> TutorSessionOut:
+        """Явное «Разобрать решение» (по кнопке/подтверждению).
+
+        Не попытка и не помощь: показывает проверенный полный разбор и эталон,
+        переводит сессию в solution_shown, закрывает попытки/подсказки. Не
+        вызывает AI и не создаёт TaskAttempt (задача не считается решённой).
+        """
+        turn = fallbacks.fallback_solution_turn(ctx, opened_by_user=True)
+        new_state = TutorState(**state.as_dict())
+        new_state.status = "solution_shown"
+        new_state.help_level = 3
+        new_state.progress = 100
+        new_state.current_step = state.current_step + 1
+        now = _utcnow()
+        user_msg = TutorMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="user",
+            kind="text",
+            content="Разобрать решение",
+            sources=None,
+            created_at=now,
+        )
+        assistant = TutorMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="assistant",
+            kind="solution",
+            content=turn.message,
+            hint=None,
+            explanation=turn.explanation,
+            next_question=turn.next_question,
+            status="solution_shown",
+            progress=100,
+            sources=[],
+            evaluation=None,
+            snapshot=new_state.as_dict(),
+            task_attempt_id=None,
+            created_at=now + timedelta(milliseconds=1),
+        )
+        assistant.provider = "content"
+        assistant.model = "authored-solution"
+        assistant.prompt_version = "curated-content-v1"
+        assistant.response_time_ms = 0
+        try:
+            from app.services.verification import curated_message_verification
+
+            assistant.verification = curated_message_verification(
+                kind="solution",
+                explanation="Полное решение из проверенного авторского контента задания.",
+                reference_answer=ctx.correct_answer or None,
+                sources=[],
+                warnings=[
+                    "Разбор открыт по запросу ученика; задача отмечена как разобранная, а не решённая."
+                ],
+            ).to_dict()
+        except Exception:  # noqa: BLE001
+            logger.warning("tutor_solve_verification_failed", exc_info=True)
         return await self._persist_turn(session, new_state, user_msg, assistant)
 
     # -------------------------------------------------------------- answer
@@ -1038,7 +1319,11 @@ class TutorService:
         )
         self._apply_ai_meta(assistant, completion.meta)
         user_msg.response_time_ms = payload.response_time_ms
-        if outcome.verification is not None:
+        # До полного разбора/верного ответа не отдаём verification с эталоном:
+        # иначе карточка «Проверка ответа» раскрывает правильный ответ уже на
+        # 1–2-й попытке (утечка раньше порога 3). Сама проверка сохранена в
+        # verification_results/task_attempts; в историю попадёт после завершения.
+        if required_status != "in_progress" and outcome.verification is not None:
             assistant.verification = outcome.verification
         return await self._persist_turn(session, new_state, user_msg, assistant)
 
@@ -1176,8 +1461,8 @@ class TutorService:
                         title = "Ребёнок решил задачу"
                         body = "Задание решено самостоятельно; результат и диалог доступны в истории."
                     else:
-                        title = "Ребёнок посмотрел разбор"
-                        body = "Попытки исчерпаны — открыт пошаговый разбор; результат доступен в истории."
+                        title = "Ребёнок открыл разбор"
+                        body = "Открыт пошаговый разбор решения; результат доступен в истории."
                     await notify_parents_of_child(
                         self.db,
                         session.user_id,
@@ -1237,6 +1522,18 @@ class TutorService:
                 )
             except Exception:  # noqa: BLE001
                 evaluation = None
+        # Защита от старых сохранённых сообщений: до Release 1.1 промежуточные
+        # неверные ответы могли нести verification с эталоном. Не отдаём его
+        # наружу до завершения сессии (решение/разбор показываются ниже).
+        verification = m.verification if isinstance(m.verification, dict) else None
+        if (
+            verification is not None
+            and m.kind == "text"
+            and isinstance(m.evaluation, dict)
+            and not bool(m.evaluation.get("is_correct"))
+            and str(m.status or "") == "in_progress"
+        ):
+            verification = None
         return TutorMessageOut(
             id=m.id,
             role="assistant",
@@ -1252,7 +1549,7 @@ class TutorService:
             provider=m.provider,
             model=m.model,
             prompt_version=m.prompt_version,
-            verification=m.verification if isinstance(m.verification, dict) else None,
+            verification=verification,
             created_at=m.created_at,
         )
 
@@ -1260,6 +1557,23 @@ class TutorService:
         from app.services.catalog import task_to_detail
 
         messages = self._ordered_messages(session)
+        state = state_from_session(session)
+        help_limit = help_limit_for(session.mode)
+        active = session.status == "active"
+        answer_row = getattr(session.task, "answer", None) if session.task is not None else None
+        ladder = list(getattr(answer_row, "hint_ladder", None) or [])
+        explicit_hints = self._assistant_hint_count(messages)
+        can_hint = (
+            active
+            and state.hints_used < help_limit
+            and state.hint_index < len(ladder)
+            and not (session.mode == "practice" and explicit_hints >= MAX_PRACTICE_HINTS)
+        )
+        can_explain = (
+            active
+            and state.hints_used < help_limit
+            and state.explain_count < MAX_EXPLAINS
+        )
         return TutorSessionOut(
             id=session.id,
             mode=session.mode,
@@ -1270,6 +1584,11 @@ class TutorService:
             help_level=session.help_level,
             progress=session.progress,
             current_step=session.current_step,
+            attempts_limit=SOLUTION_THRESHOLD,
+            help_limit=help_limit,
+            can_hint=can_hint,
+            can_explain=can_explain,
+            can_solve=active,
             can_rewind=can_rewind(messages),
             duration_ms=int(session.duration_ms or 0),
             messages=[self._serialize_message(m) for m in messages],

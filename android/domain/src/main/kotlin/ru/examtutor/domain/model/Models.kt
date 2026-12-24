@@ -74,6 +74,7 @@ enum class TutorAction(val apiValue: String) {
     MESSAGE("message"),
     HINT("hint"),
     EXPLAIN("explain"),
+    SOLVE("solve"),
 }
 
 enum class MessageRole { USER, ASSISTANT, UNKNOWN }
@@ -517,6 +518,11 @@ data class TutorSession(
     val helpLevel: Int = 0,
     val progress: Int = 0,
     val currentStep: Int = 1,
+    val attemptsLimit: Int = 3,
+    val helpLimit: Int = 3,
+    val canHint: Boolean = true,
+    val canExplain: Boolean = true,
+    val canSolve: Boolean = true,
     val canRewind: Boolean = false,
     val messages: List<TutorMessage> = emptyList(),
     val createdAt: String? = null,

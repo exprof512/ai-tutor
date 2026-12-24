@@ -334,11 +334,11 @@ $env:EXAMTUTOR_BASE_URL='http://127.0.0.1:8000'; backend\.venv\Scripts\python.ex
 
 | Проверка | Команда/лог | Результат |
 |---|---|---|
-| Backend pytest (финал) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final`; `data/logs/pytest-release1-final.log` | **338 passed**, 0 failed (128.25 s) — включает `tests/test_release_1_0.py` (7 тестов free-mode/удаления/валидаторов) |
-| Android unit (domain) | `testDebugUnitTest`; `data/logs/android-release1-final-build2.log` | **29 passed** (0 failed) |
-| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; staging APK 21 427 570 Б, debug-подпись, `.staging`; сборка для прежней ВМ имела SHA-256 `3847a15c…f24c1`; после развёртывания RF-стенда заменена сборкой `126c899d…42c8fe` (см. §13) |
-| Release APK | `:app:assembleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.apk` 13 979 130 Б; `apksigner` — **не подписан** (ожидаемо) |
-| Release AAB | `:app:bundleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.aab` 13 614 735 Б; `jarsigner` — **unsigned** |
+| Backend pytest (финал) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final`; `data/logs/pytest-learning-full.log` | **357 passed**, 0 failed (82.05 s) — включает `tests/test_release_1_0.py` (7 тестов free-mode/удаления/валидаторов) |
+| Android unit (domain) | `testDebugUnitTest`; `data/logs/android-learning-release-build.log` | **29 passed** (0 failed) |
+| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; staging APK 21 714 081 Б, debug-подпись, `.staging`; сборка для прежней ВМ имела SHA-256 `3847a15c…f24c1`; после развёртывания RF-стенда заменена сборкой `88bfadf4…62a406` (см. §13) |
+| Release APK | `:app:assembleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.apk` 13 995 514 Б; `apksigner` — **не подписан** (ожидаемо) |
+| Release AAB | `:app:bundleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.aab` 13 618 668 Б; `jarsigner` — **unsigned** |
 | Android lint (release) | `:app:lintRelease`; `data/logs/android-release1-lint.log`, `android/app/build/reports/lint-results-release.*` | BUILD SUCCESSFUL; **0 errors / 24 warnings**: GradleDependency 18, AndroidGradlePluginVersion 4, ObsoleteSdkInt 1, DataExtractionRules 1 |
 | Product compose | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production.example config --quiet` + JSON parse | валиден; published ports: только nginx 80/443; backend/postgres/redis/qdrant — без ports |
 | Release-скрипты | `bash -n scripts/release/{backup,restore,healthcheck,install_host_cron}.sh` | синтаксис OK; **не запускались** на данных |
@@ -409,7 +409,7 @@ quota-402 на живом HTTP; реальные устройства. Это о
 | Backup | `backup.sh` создал дампы; `sha256sum -c SHA256SUMS` — OK; env-копия mode 600, каталог 700; cron 03:30 UTC, `COMPOSE_OVERLAY=''` |
 | Restore | `restore.sh --backup 2026-12-24_130647 --confirm`: safety backup `130704`, DROP/CREATE, pg_restore, backend перезапущен; после fastembed-ingest `/readyz` 200 |
 | Перезагрузка | `reboot` → Docker/cron/fail2ban/ufw/swap active, контейнеры healthy, `/readyz` 200, данные/APK на месте |
-| APK | `dist/ekzamtutor-1.0.0-staging.apk` 21 427 570 Б, SHA-256 `126c899d…42c8fe`, URL API `http://194.226.121.192/api/v1/`, network config содержит новый IP; публичный URL → SHA совпал |
+| APK | `dist/ekzamtutor-1.0.0-staging.apk` 21 714 081 Б, SHA-256 `88bfadf4…62a406`, URL API `http://194.226.121.192/api/v1/`, network config содержит новый IP; публичный URL → SHA совпал |
 | UI (эмулятор Android 15) | онбординг «ЭкзамТьютор» → вход `qa.rf2.lead@example.com` → Home (ОГЭ, профиль, план, «Продолжить занятие») → профиль «ЭкзамТьютор · 1.0.0» без биллинга → история (1 диалог) → удаление диалога → подтверждение → история автоматически пуста (1→0); скриншоты `qa/android/ext/rf2-01-profile.png`, `rf2-02-delete-dialog.png` |
 | Очистка 185.37.228.128 | `docker compose down -v --remove-orphans`, удалены `/opt/exam-tutor`, образ `exam-tutor-backend:local` и базовые образы; проверено: остался только `amnezia-xray` (443) + `/opt/amnezia`; 80 свободен; следов exam-tutor нет |
 
@@ -417,3 +417,73 @@ quota-402 на живом HTTP; реальные устройства. Это о
 (портили `CONTENT_DIR` и др. значения), пустой `CONTENT_DIR` перекрывал default, staging-сборка с
 HTTP-`-Pexamtutor.apiBaseUrl` упиралась в release-проверку HTTPS, cron backup для base compose не
 передавал `COMPOSE_OVERLAY=''`; подробности и внесённые правки — `RF_VM_DEPLOYMENT.md §7`.
+
+## 14. Learning-flow fix: вопрос ≠ попытка, лимиты помощи, запрет утечки эталона (Release 1.1, 2026-12-24)
+
+**Причина изменения:** на скриншоте ученик написал «не понимаю…» в поле ввода в режиме «Обучение» —
+backend считал любой текст попыткой ответа, Evaluator/Verification Engine ставили «неверно», а
+карточка `verification` показывала «Правильный ответ: -25» уже на 2-й попытке (до порога 3).
+Исправлено:
+
+- `app/services/tutor/intents.py` — классификация свободного текста: `answer` (число/явный ответ/
+  `=`/«получается»/короткая запись), `help` («не понимаю», «не пойму», «не знаю», «как?»,
+  «почему?», «объясни», «помоги», вопрос без варианта ответа), `solve_request` («сдаюсь/покажи
+  решение»). При сомнении — помощь, не ошибка; явный ответ — ответ.
+- `TutorService`: `_handle_help` (шаг помощи → следующая авторская подсказка, `kind="hint"`, без
+  AI/Evaluator/Verification/TaskAttempt), `_handle_solve` (детерминированный проверенный разбор +
+  эталон, `solution_shown`, без AI/попытки; `TaskAttempt` не создаётся), `_persist_notice`
+  (граница помощи/подсказка про кнопку «Разобрать решение», дедуп повторов).
+- Лимиты: **3 попытки ответа** (только `answer`), **3 шага помощи** в learning (подсказки/вопросы +
+  максимум 1 «Объясни»), practice — 2 шага (1 подсказка + 1 объяснение). Свободный вопрос после
+  лимита → детерминированное «Шаги помощи закончились…» без роста счётчиков и без новых AI-вызовов;
+  повтор не добавляет сообщения. «Объясни» повторно → `409 explain_limit_reached`; лимит помощи →
+  `409 help_limit_reached`; исчерпание лестницы → `409 hint_limit_reached`.
+- `TutorSessionOut`: `attempts_limit=3`, `help_limit` (3/2), `can_hint`, `can_explain`, `can_solve`;
+  `hints_used` = шаги помощи. Android показывает «Попытки X из 3 · Помощь Y из 3» вместо
+  «Прогресс решения N%»; «Разобрать решение» — вторичная ссылка с диалогом подтверждения;
+  placeholder «Твой ответ или вопрос…»; подпись «Вопрос не считается ответом — он расходует шаг
+  помощи. Подсказки не уменьшают попытки.»
+- **Утечка эталона закрыта:** для неверных попыток 1–2 (`status=active`, `kind=text`)
+  `verification=null` в API; `_serialize_message` также вырезает `verification` с эталоном у старых
+  промежуточных сообщений. Verification с эталоном отдаётся только при `solved` / `solution_shown`.
+  UI рисует карточку «Проверка ответа» только для `solution` или верного ответа; для
+  `hint`/`explanation`/помощи — не рисует; для неверного ответа — только «Пока неверно —
+  разбираемся дальше». `showReferenceAnswer=true` только для `solution`.
+
+### Проверка
+
+- **Backend:** `357 passed` (338 прежних + 19 новых в `tests/test_tutor_learning.py`; 82.05 s;
+  `data/logs/pytest-learning-full.log`). Новые тесты: классификация намерений; «не понимаю» →
+  `attempts=0`, `hints_used=1`, `evaluation=null`, `verification` без эталона, `TaskAttempt=0`;
+  лимит 3 шага помощи и дедуп повторов; 1–2 неверные попытки без `verification`/`-25`, 3-я —
+  разбор с эталоном; явный `solve` без попытки/без AI; «Объясни» один раз; «сдаюсь» → просьба
+  подтвердить кнопку, без счётчиков.
+- **Live E2E на RF-ВМ** (`data/logs/rf2-learning-live-e2e.log`): новый пользователь, `learning`,
+  задача `log_2(7-x)=5`: 3 вопроса-помощи → `attempts=0`, `hints_used=1..3`, `kind=hint`,
+  `evaluation=None`, в JSON нет `-25`/«Правильный ответ»; 4-й вопрос → граница помощи, `attempts=0`;
+  неверные `0`, `1` → `attempts=1,2`, `verification=false`, `-25` отсутствует; третий неверный `2` →
+  `solution_shown`, `kind=solution`, verification с `-25`; отдельная сессия: `action=solve` →
+  `solution_shown`, `attempts=0`, `hints_used=0`, `kind=solution`, verification с эталоном; после
+  завершения → `409 tutor_session_closed`; `explain` дважды → второй `409 explain_limit_reached`.
+- **Android:** `testDebugUnitTest` — **29 passed**; `assembleStaging`, `assembleRelease`,
+  `bundleRelease`, `lintRelease` — BUILD SUCCESSFUL; lint — **0 errors / 24 warnings**
+  (`data/logs/android-learning-release-build.log`, `android-learning-staging-build.log`).
+  Артефакты после исправления: staging `21 714 081 Б`, SHA-256 `88bfadf4…62a406`; release APK
+  `13 995 514 Б`, SHA-256 `466a6065…eb09`; AAB `13 618 668 Б`, SHA-256 `439f8689…bca6`;
+  `dist/SHA256SUMS`. Release APK/AAB по-прежнему **без подписи/без HTTPS-URL**, не для магазинов.
+- **UI на эмуляторе Android 15 (RF-ВМ, новый staging APK):** `learning-01-start` — шапка
+  «ПОПЫТКИ 0 из 3 · ПОМОЩЬ 0 из 3», подпись про помощь, ссылка «Не получается? Разобрать решение»;
+  отправка вопроса «how to solve?» через поле ввода (кириллица через `adb input text` не вводится —
+  русские фразы проверены API/юнит-тестами) → `attempts=0`, `hints_used=1`, `kind=hint`, bubble
+  «ПОДСКАЗКА», **нет** «ПРОВЕРКИ ОТВЕТА»/«Ответа неверного»/«Правильного ответа»;
+  `learning-02-help`; две «Подсказки» → «ПОМОЩЬ 3 из 3», подпись «Шаги помощи закончились…»,
+  последняя подсказка с «Это был последний шаг помощи…» (`learning-03-help-exhausted`);
+  ввод «0» → «ПОПЫТКИ 1 из 3», «Пока неверно — разбираемся дальше», без verification/эталона
+  (`learning-04-wrong-1`); ссылка → диалог «Показать полное решение?» (`learning-05-solve-dialog`)
+  → подтверждение → «Разбор открыт», `kind=solution`, «ПРОВЕРКА ОТВЕТА», «Проверено по эталонному
+  ответу», «Эталонный ответ: -25», задача отмечена как разобранная, а не решённая
+  (`learning-06-solution`). Скриншоты — `qa/android/ext/learning-01…06-*.png`.
+- **Ограничения:** 3 неверные попытки через UI не прогонялись (тот же путь проверен live API);
+  ввод русской фразы через UI-автоматизацию ADB не проверялся из-за ограничения `input text`;
+  в `practice` новые правила покрыты общей логикой/юнит-тестами классификации и сервиса; полный
+  прогон practice на устройстве не выполнялся. См. `KNOWN_LIMITATIONS.md`.

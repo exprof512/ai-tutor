@@ -70,7 +70,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.examtutor.core.design.EtDialog
-import ru.examtutor.core.design.EtLinearProgress
 import ru.examtutor.core.design.EtTextButton
 import ru.examtutor.core.design.EtTopBar
 import ru.examtutor.core.design.ExamCard
@@ -199,7 +198,9 @@ class TutorViewModel @Inject constructor(
                             busy = false,
                             busyAction = null,
                             input = if (action == TutorAction.MESSAGE) current.input else it.input,
-                            hintLimitHit = it.hintLimitHit || code == "hint_limit_reached",
+                            hintLimitHit = it.hintLimitHit ||
+                                code == "hint_limit_reached" ||
+                                code == "help_limit_reached",
                             explainLimitHit = it.explainLimitHit || code == "explain_limit_reached",
                             actionError = TutorRules.hintLimitMessage(error),
                             actionQuota = quota,
@@ -261,6 +262,7 @@ fun TutorScreen(
     val colors = ExamTheme.colors
     val session = state.session
     var showRewindDialog by remember { mutableStateOf(false) }
+    var showSolveDialog by remember { mutableStateOf(false) }
     var reportTarget by remember { mutableStateOf<AiReportTarget?>(null) }
 
     Column(
@@ -294,6 +296,7 @@ fun TutorScreen(
                     onBack = onBack,
                     onOpenCatalog = onOpenCatalog,
                     onRequestRewind = { showRewindDialog = true },
+                    onRequestSolve = { showSolveDialog = true },
                     onOpenBilling = onOpenBilling,
                     reported = state.reported,
                     onReport = { message ->
@@ -331,6 +334,21 @@ fun TutorScreen(
         )
     }
 
+    if (showSolveDialog) {
+        EtDialog(
+            title = "Показать полное решение?",
+            message = "Покажу правильный ответ и разбор по шагам. Задача будет отмечена как разобранная, а не решённая; попытки и подсказки станут недоступны.",
+            confirmLabel = "Разобрать решение",
+            dismissLabel = "Остаться",
+            onConfirm = {
+                showSolveDialog = false
+                vm.send(TutorAction.SOLVE)
+            },
+            onDismiss = { showSolveDialog = false },
+            icon = Icons.Rounded.AutoAwesome,
+        )
+    }
+
     val target = reportTarget
     if (target != null) {
         AiReportDialog(
@@ -351,42 +369,67 @@ private fun TutorProgressHeader(session: TutorSession) {
             .background(colors.surface)
             .padding(horizontal = Space.x4, vertical = Space.x3),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Прогресс решения",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.x4),
+        ) {
+            TutorCounter(
+                label = "Попытки",
+                value = "${session.attempts} из ${session.attemptsLimit}",
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "${session.progress}%",
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.primary,
-                fontWeight = FontWeight.Bold,
+            TutorCounter(
+                label = "Помощь",
+                value = "${session.hintsUsed} из ${session.helpLimit}",
+                modifier = Modifier.weight(1f),
             )
         }
         Spacer(Modifier.height(6.dp))
-        EtLinearProgress(
-            progress = TutorRules.progressFraction(session),
-            contentDescription = "Прогресс решения: ${session.progress} процентов",
+        Text(
+            text = tutorProgressCaption(session),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PillTag(
-                text = TutorRules.stepLabel(session),
-                containerColor = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-            )
-            Spacer(Modifier.width(6.dp))
-            PillTag(text = TutorRules.helpLevelLabel(session.helpLevel))
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "Попытки ${session.attempts} · Подсказки ${session.hintsUsed}",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.muted,
-            )
-        }
     }
+}
+
+@Composable
+private fun TutorCounter(label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = ExamTheme.colors
+    Column(modifier = modifier) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.muted,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.onSurface,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+private fun tutorProgressCaption(session: TutorSession): String = when {
+    TutorRules.isFinished(session) && session.status == TutorStatus.SOLVED ->
+        "Задача решена. Разбор и проверка — ниже."
+    TutorRules.isFinished(session) ->
+        "Разбор открыт. Попробуй похожее задание, чтобы закрепить способ."
+    session.hintsUsed >= session.helpLimit ->
+        "Шаги помощи закончились. Запиши ответ или открой разбор."
+    !session.canHint && !session.canExplain ->
+        "Шаги помощи закончились. Запиши ответ или открой разбор."
+    !session.canHint && session.canExplain ->
+        "Пошаговые подсказки уже открыты. Можно нажать «Объясни» или записать ответ."
+    session.mode == TutorMode.PRACTICE ->
+        "Практика: 1 подсказка и 1 объяснение. Они не считаются ошибкой и не уменьшают попытки."
+    TutorRules.attemptsLeft(session) == 1 ->
+        "Осталась последняя попытка. Подсказки и объяснение не уменьшают попытки."
+    else ->
+        "Подсказки и объяснение не считаются ошибкой. Правильный ответ — после " +
+            "${session.attemptsLimit} попыток или в разборе."
 }
 
 @Composable
@@ -397,6 +440,7 @@ private fun TutorConversation(
     onBack: () -> Unit,
     onOpenCatalog: () -> Unit,
     onRequestRewind: () -> Unit,
+    onRequestSolve: () -> Unit,
     onOpenBilling: () -> Unit,
     reported: Map<String, String>,
     onReport: (TutorMessage) -> Unit,
@@ -406,10 +450,9 @@ private fun TutorConversation(
     val listState = rememberLazyListState()
     val messages = session.messages
     val finished = TutorRules.isFinished(session)
-    val hintUsed = messages.any { !it.isUser && it.kind == MessageKind.HINT }
-    val explainUsed = messages.any { !it.isUser && it.kind == MessageKind.EXPLANATION }
-    val hintDisabled = state.busy || state.hintLimitHit || (session.mode == TutorMode.PRACTICE && hintUsed)
-    val explainDisabled = state.busy || state.explainLimitHit || (session.mode == TutorMode.PRACTICE && explainUsed)
+    val hintDisabled = state.busy || state.hintLimitHit || !session.canHint
+    val explainDisabled = state.busy || state.explainLimitHit || !session.canExplain
+    val canSolve = session.canSolve && !state.busy && !finished
     val canSend = state.input.isNotBlank() && !state.busy && TutorRules.canInteract(session)
 
     LaunchedEffect(session.id, messages.size, session.status) {
@@ -571,7 +614,7 @@ private fun TutorConversation(
                         ExamTextField(
                             value = state.input,
                             onValueChange = vm::onInputChange,
-                            placeholder = if (session.mode == TutorMode.PRACTICE) "Короткий ответ или вопрос…" else "Напиши ответ или рассуждение…",
+                            placeholder = if (session.mode == TutorMode.PRACTICE) "Короткий ответ или вопрос…" else "Твой ответ или вопрос…",
                             enabled = !state.busy,
                             singleLine = false,
                             minLines = 1,
@@ -609,12 +652,20 @@ private fun TutorConversation(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (session.mode == TutorMode.PRACTICE) {
-                            "Практика: одна подсказка и одно объяснение. Тьютор не решает за тебя."
+                            "Практика: 1 подсказка и 1 объяснение. Вопрос не считается ошибкой и расходует шаг помощи."
                         } else {
-                            "Тьютор не даёт готовый ответ сразу. Одна подсказка за раз."
+                            "Вопрос не считается ответом — он расходует шаг помощи. Подсказки не уменьшают попытки."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.muted,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    EtTextButton(
+                        text = "Не получается? Разобрать решение",
+                        onClick = onRequestSolve,
+                        enabled = canSolve,
+                        icon = Icons.Rounded.AutoAwesome,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -721,7 +772,7 @@ private fun TutorBubble(
                         color = if (isUser) colors.onPrimaryContainer else colors.onSurface,
                     )
                     val evaluation = message.evaluation
-                    if (evaluation != null) {
+                    if (evaluation != null && message.kind != MessageKind.SOLUTION) {
                         Spacer(Modifier.height(8.dp))
                         val correct = evaluation.isCorrect == true
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -757,9 +808,14 @@ private fun TutorBubble(
                             })
                         }
                     }
-                    if (!isUser && message.verification != null) {
+                    val showVerification = !isUser && message.verification != null &&
+                        (message.kind == MessageKind.SOLUTION || message.evaluation?.isCorrect == true)
+                    if (showVerification && message.verification != null) {
                         Spacer(Modifier.height(8.dp))
-                        VerificationDetails(verification = message.verification, showReferenceAnswer = false)
+                        VerificationDetails(
+                            verification = message.verification,
+                            showReferenceAnswer = message.kind == MessageKind.SOLUTION,
+                        )
                     }
                     if (!isUser) {
                         val meta = buildList {

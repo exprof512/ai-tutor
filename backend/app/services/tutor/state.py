@@ -2,13 +2,15 @@
 
 Не зависит от БД — покрывается unit-тестами.
 
-Семантика (docs/API.md §6 + уточнения lead 2026-12-23):
+Семантика (docs/API.md §6; Release 1.0 learning-flow):
 * порог полного разбора — 3 неудачные СОДЕРЖАТЕЛЬНЫЕ попытки в обоих режимах;
   в practice после 2-й ошибки разбор только предлагается, показывается после 3-й;
-* ``attempts`` инкрементируется только ``action=message``;
-* ``hints_used`` — счётчик всех пед. подсказок: увеличивается от ``hint`` и
-  ``explain``; авто-подсказка после ошибки в learning входит в hint_index,
-  но не в hints_used (это не отдельный запрос помощи);
+* ``attempts`` инкрементируется ТОЛЬКО содержательным ответом (``answer``);
+  вопрос/просьба о помощи, ``hint``, ``explain``, ``solve`` — не попытки;
+* ``hints_used`` — счётчик шагов помощи: ``hint``, ``explain`` и бесплатный
+  вопрос-помощь; лимит помощи: learning — 3 шага, practice — 2 (1 подсказка +
+  1 объяснение); авто-подсказка после ошибки входит в hint_index, но не в
+  hints_used (это не отдельный запрос помощи);
 * ``help_level``: 0 — без помощи; 1 — наводящий вопрос после ошибки; 2 — подсказка/
   объяснение; 3 — разбор;
 * ``progress``: 10 на приветствии; далее 10 + 15*attempts + 5*hints_used +
@@ -22,11 +24,19 @@ from dataclasses import asdict, dataclass
 from typing import Any, Iterable
 
 SOLUTION_THRESHOLD = 3
+LEARNING_HELP_LIMIT = 3
+PRACTICE_HELP_LIMIT = 2
+MAX_EXPLAINS = 1
 INITIAL_PROGRESS = 10
 ACTIVE_PROGRESS_CAP = 70
 MAX_PRACTICE_HINTS = 1
 MAX_PRACTICE_EXPLAINS = 1
 RECENT_HISTORY_LIMIT = 16
+
+
+def help_limit_for(mode: str) -> int:
+    """Лимит шагов помощи: learning — 3, practice — 2."""
+    return PRACTICE_HELP_LIMIT if mode == "practice" else LEARNING_HELP_LIMIT
 
 
 @dataclass(slots=True)
@@ -252,6 +262,9 @@ def next_hint_for(state: TutorState, ladder: list[str]) -> tuple[str | None, boo
 
 __all__ = [
     "ACTIVE_PROGRESS_CAP",
+    "LEARNING_HELP_LIMIT",
+    "PRACTICE_HELP_LIMIT",
+    "MAX_EXPLAINS",
     "INITIAL_PROGRESS",
     "MAX_PRACTICE_EXPLAINS",
     "MAX_PRACTICE_HINTS",
@@ -262,6 +275,7 @@ __all__ = [
     "can_rewind",
     "derive_state_from_messages",
     "find_rewind_pair",
+    "help_limit_for",
     "next_hint_for",
     "progress_for",
     "session_status_for",

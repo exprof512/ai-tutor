@@ -111,9 +111,16 @@ def fallback_wrong_turn(
     )
 
 
-def fallback_solution_turn(task: TaskContext) -> TutorTurn:
-    """Полный разбор из проверенного solution (показывается после порога)."""
-    message = "Попытки закончились — давай разберём решение по шагам."
+def fallback_solution_turn(task: TaskContext, *, opened_by_user: bool = False) -> TutorTurn:
+    """Полный разбор из проверенного solution.
+
+    ``opened_by_user=True`` — ученик сам нажал «Разобрать решение»/подтвердил
+    показ разбора; иначе разбор открыт после 3 неверных попыток.
+    """
+    if opened_by_user:
+        message = "Ты открыл разбор. Давай разберём решение по шагам."
+    else:
+        message = "Попытки закончились — давай разберём решение по шагам."
     if task.solution:
         message += f"\n\n{task.solution}"
     if task.correct_answer:

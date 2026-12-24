@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.schemas.catalog import TaskDetail
 
-TutorAction = Literal["message", "hint", "explain"]
+TutorAction = Literal["message", "hint", "explain", "solve"]
 TutorMode = Literal["learning", "practice", "exam"]
 TutorRole = Literal["user", "assistant"]
 TutorKind = Literal["text", "hint", "explanation", "solution", "welcome"]
@@ -107,6 +107,13 @@ class TutorSessionOut(BaseModel):
     help_level: int = Field(ge=0, le=3)
     progress: int = Field(ge=0, le=100)
     current_step: int = Field(ge=1)
+    # Release 1.0 learning-flow: лимиты и доступность действий (UI показывает
+    # «Попытки X из 3 · Помощь Y из 3» и не предлагает исчерпанные действия).
+    attempts_limit: int = Field(default=3, ge=0)
+    help_limit: int = Field(default=3, ge=0)
+    can_hint: bool = True
+    can_explain: bool = True
+    can_solve: bool = True
     can_rewind: bool
     duration_ms: int = 0
     messages: list[TutorMessageOut]
