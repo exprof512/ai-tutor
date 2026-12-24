@@ -52,6 +52,8 @@ captures/
 !dist/ekzamtutor-1.0.0-release-unsigned.apk
 !dist/ekzamtutor-1.0.0-release-unsigned.aab
 *.aab
+# Release 1.0: неподписанный AAB для проверки/последующей подписи (не содержит секретов).
+!dist/ekzamtutor-1.0.0-release-unsigned.aab
 *.ap_
 *.dex
 *.class
