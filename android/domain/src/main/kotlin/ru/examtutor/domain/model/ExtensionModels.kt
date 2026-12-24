@@ -59,7 +59,7 @@ object VerificationText {
 
     /** Honest caveat shown under the badge: AI confidence is not a guarantee of truth. */
     fun disclaimer(v: Verification): String = when (v.method) {
-        "ai_review" -> "Оценка сделана AI и не гарантирует безошибочность. Проверь разбор и при сомнении сообщи об ошибке."
+        "ai_review" -> "Оценка сделана ИИ и не гарантирует безошибочность. Проверь разбор и при сомнении сообщи об ошибке."
         "unverified" -> "Автоматическая проверка не дала уверенного результата. Ответ стоит перепроверить."
         else -> if (v.requiresManualReview) {
             "Автоматические проверки разошлись — ответ отправлен на ручную проверку."
@@ -993,7 +993,7 @@ object BillingText {
         "max_children" -> "Детей в семейном тарифе"
         "history_days" -> "Хранение истории, дней"
         "max_subjects" -> "Предметов"
-        "ai_cost_per_day_usd" -> "Лимит расходов на AI в день"
+        "ai_cost_per_day_usd" -> "Лимит расходов на ИИ в день"
         else -> key
     }
 

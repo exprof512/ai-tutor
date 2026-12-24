@@ -84,7 +84,7 @@
       с автообновлением (`LifecycleEventEffect ON_RESUME`) — проверено: счётчик 7→6, запись
       «С тьютором» исчезла без ручного обновления; ошибка удаления показывается.
 - [x] Unit-тесты: **29 passed** (domain); `assembleStaging`, `assembleRelease`, `bundleRelease`
-      — BUILD SUCCESSFUL (см. `data/logs/android-release1-final-build.log`).
+      — BUILD SUCCESSFUL (см. `data/logs/android-release1-final-build2.log`).
 - [x] Release/build config: `versionCode=10000`, `versionName=1.0.0`; staging `.staging` +
       debug-подпись + HTTP-IP только в staging/debug; release HTTPS-only, `isDebuggable=false`;
       `API_BASE_URL` из единого параметра; release с `http://` отклоняется; пустой URL → понятная
@@ -142,7 +142,7 @@
   эмуляторе (VM staging), удаление диалога и автообновление истории проверены.
 - Аудит заданий: `qa/audit_tasks.py` — 31 задание, 0 issues против free-mode ВМ
   (`data/logs/task-audit-vm-release1.log`).
-- Артефакты: `dist/ekzamtutor-1.0.0-staging.apk` (21 427 570 Б, debug, SHA-256 `d5305836…d6ce83`; файл на ВМ скачан по публичному URL и SHA совпал), `dist/ekzamtutor-1.0.0-release-unsigned.apk` (13 979 130 Б, SHA `748a63b3…dc023e`), `dist/ekzamtutor-1.0.0-release-unsigned.aab` (13 614 781 Б, SHA `f465c306…ec124`); `dist/SHA256SUMS`.
+- Артефакты: `dist/ekzamtutor-1.0.0-staging.apk` (21 427 570 Б, debug, SHA-256 `3847a15c…f24c1`; файл на ВМ скачан по публичному URL и SHA совпал), `dist/ekzamtutor-1.0.0-release-unsigned.apk` (13 979 130 Б, SHA `a8928bbf…daf2`), `dist/ekzamtutor-1.0.0-release-unsigned.aab` (13 614 735 Б, SHA `0b442982…7175`); `dist/SHA256SUMS`.
 
 ## 8. Go / No-Go
 

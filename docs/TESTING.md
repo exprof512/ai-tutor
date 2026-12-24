@@ -335,10 +335,10 @@ $env:EXAMTUTOR_BASE_URL='http://127.0.0.1:8000'; backend\.venv\Scripts\python.ex
 | Проверка | Команда/лог | Результат |
 |---|---|---|
 | Backend pytest (финал) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final`; `data/logs/pytest-release1-final.log` | **338 passed**, 0 failed (128.25 s) — включает `tests/test_release_1_0.py` (7 тестов free-mode/удаления/валидаторов) |
-| Android unit (domain) | `testDebugUnitTest`; `data/logs/android-release1-final-build.log` | **29 passed** (0 failed) |
-| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-staging.apk` 21 427 570 Б, debug-подпись, `.staging`, SHA-256 `d5305836…d6ce83` |
+| Android unit (domain) | `testDebugUnitTest`; `data/logs/android-release1-final-build2.log` | **29 passed** (0 failed) |
+| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-staging.apk` 21 427 570 Б, debug-подпись, `.staging`, SHA-256 `3847a15c…f24c1` |
 | Release APK | `:app:assembleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.apk` 13 979 130 Б; `apksigner` — **не подписан** (ожидаемо) |
-| Release AAB | `:app:bundleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.aab` 13 614 781 Б; `jarsigner` — **unsigned** |
+| Release AAB | `:app:bundleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.aab` 13 614 735 Б; `jarsigner` — **unsigned** |
 | Android lint (release) | `:app:lintRelease`; `data/logs/android-release1-lint.log`, `android/app/build/reports/lint-results-release.*` | BUILD SUCCESSFUL; **0 errors / 24 warnings**: GradleDependency 18, AndroidGradlePluginVersion 4, ObsoleteSdkInt 1, DataExtractionRules 1 |
 | Product compose | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production.example config --quiet` + JSON parse | валиден; published ports: только nginx 80/443; backend/postgres/redis/qdrant — без ports |
 | Release-скрипты | `bash -n scripts/release/{backup,restore,healthcheck,install_host_cron}.sh` | синтаксис OK; **не запускались** на данных |

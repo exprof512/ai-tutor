@@ -1,5 +1,14 @@
 # Тестовый стенд ExamTutor на ВМ (обновлено 2026-12-24)
 
+> **Обновление Release 1.0 (2026-12-24, позже первого развёртывания):** стенд обновлён до ветки
+> `release/1.0.0` (бренд «ЭкзамТьютор», `APP_VERSION=1.0.0`, `BILLING_ENABLED=false`, free-режим;
+> backend собран из `5e60627`; контент пере-сидирован). Старые `Examtutor-phone.apk`/`Examtutor-debug.apk`
+> удалены из раздачи; вместо них — staging APK `ekzamtutor-1.0.0-staging.apk` (debug, `.staging`,
+> `API_BASE_URL=http://185.37.228.128/api/v1/`). Это **HTTP staging**, не production; release-артефакты
+> и блокеры — `STORE_PUBLICATION.md`, `KNOWN_LIMITATIONS.md`. Детали Release 1.0 — `TESTING.md §12`,
+> `RELEASE_CHECKLIST.md`. Ниже — историческая часть первого развёртывания (даты/хэши старых APK
+> сохранены как история; текущий APK — в таблице ниже и в `dist/SHA256SUMS`).
+
 > Это **тестовый/dev-стенд для проверки приложения с телефона**, не production. Публичный HTTP без TLS, mock-платежи, hash-эмбеддинги, dev-БД и тестовые аккаунты. Не используйте реальные пароли, личные данные и реальные платежи; после тестирования смените DeepSeek-ключ и пароль администратора.
 
 ## 1. Доступ
@@ -10,7 +19,7 @@
 | Health / readiness | `http://185.37.228.128/healthz` · `http://185.37.228.128/readyz` |
 | Swagger | `http://185.37.228.128/docs` |
 | Админ-панель | `http://185.37.228.128/admin/` |
-| APK для телефона | `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (21 571 231 байт, SHA-256 `DAD1EC96…FA163`) |
+| APK для внутреннего теста (Release 1.0 staging) | `http://185.37.228.128/admin/assets/ekzamtutor-1.0.0-staging.apk` (21 427 570 байт, SHA-256 `3847A15C…F24C1`; debug-подпись, `ru.examtutor.app.staging`, HTTP-IP ВМ, **не для магазинов**) |
 | ВМ | `root@185.37.228.128`, Ubuntu 22.04.1 LTS, 1 vCPU, 970 MiB RAM + 1.6 GiB swap, 8.8 GiB диск |
 | Каталог деплоя | `/opt/exam-tutor` (права 700; `.env`/`.env.docker` — 600) |
 
