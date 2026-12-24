@@ -1,6 +1,6 @@
 # Происхождение контента ExamTutor (content provenance)
 
-Дата фиксации: **2026-12-23** (Europe/Moscow). Владелец: `content` (task-5).
+Дата фиксации: **2026-12-24** (Europe/Moscow; аудит и исправления; исходная фиксация — 2026-12-23). Владелец: `content` (task-5).
 Область: `backend/content/topics.json`, `tasks.json`, `rag_documents.json`, `rag_chunks.jsonl`, `rag_manifest.json`, этот документ.
 
 ## 1. Кратко
@@ -8,15 +8,15 @@
 | Артефакт | Состав |
 |---|---|
 | `topics.json` | 15 тем: 7 ОГЭ + 8 ЕГЭ (профиль), `subject_code="math"`, уникальные `code`, `order_index` 1..N внутри экзамена |
-| `tasks.json` | **30 авторских заданий**: 14 ОГЭ (7 тем × 2) + 16 ЕГЭ профиль (8 тем × 2); **0 официальных заданий ФИПИ** |
+| `tasks.json` | **31 авторское задание**: 15 ОГЭ (7 тем: 3 задания в `oge_algebra`, остальные по 2) + 16 ЕГЭ профиль (8 тем × 2); **0 официальных заданий ФИПИ** |
 | `rag_documents.json` | 6 официальных документов ФИПИ 2027: ОГЭ демо/спец/кодификатор + ЕГЭ профиль демо/спец/кодификатор |
 | `rag_chunks.jsonl` | **52 чанка** (9 / 10 / 6 / 10 / 10 / 7 по документам), 300–1100 символов, 300–1100; все — очищенный официальный текст |
 | `rag_manifest.json` | `generated_at=2026-12-23`, 2 официальные страницы, 2 архива с SHA-256 и списками файлов, `notes` |
-| Типы заданий | 24 `short_answer` (integer/decimal/text), 2 `single_choice`, 4 `open_response` |
-| Сложность | 1 → 2; 2 → 14; 3 → 8; 4 → 5; 5 → 1 |
-| Формат ответов | integer — 18 (14 `short_answer` + 4 `open_response`), decimal — 9, text — 1 (`oge-functions-01`: `341`), choice — 2 (ключи `1`..`4`) |
+| Типы заданий | 25 `short_answer` (integer/decimal/text), 2 `single_choice`, 4 `open_response` |
+| Сложность | 1 → 2; 2 → 15; 3 → 8; 4 → 5; 5 → 1 |
+| Формат ответов | integer — 18 (14 `short_answer` + 4 `open_response`), decimal — 9, text — 2 (`oge-functions-01`: `341`; `oge-quadratic-roots`: `2;3`), choice — 2 (ключи `1`..`4`) |
 
-**Заявление о происхождении.** Все 30 заданий в `tasks.json` — авторские задания команды ExamTutor
+**Заявление о происхождении.** Все 31 задание в `tasks.json` — авторские задания команды ExamTutor
 (`source.kind="exam_tutor_original"`, `label="ExamTutor · авторское задание"`, `publisher="ExamTutor"`,
 `url=null`, `publication_year=2026`, `document_version="1.0"`). Они **не являются материалами ФИПИ**,
 не выдаются за официальные и лишь стилизованы под формат/позиции КИМ ОГЭ и ЕГЭ 2027.
@@ -237,7 +237,7 @@ PDF внутри архивов (SHA-256 считается от PDF; именн
 - `rag_manifest.json`: `official_pages` совпадают с заявленными, SHA-256 архивов сверены с файлами,
   `files` совпадают с содержимым zip, все 6 PDF перечислены, `notes` заполнены.
 
-## 4. Банк заданий: 30 авторских заданий, 0 официальных
+## 4. Банк заданий: 31 авторское задание, 0 официальных
 
 ### 4.1. Почему нет официальных заданий
 
@@ -289,17 +289,17 @@ PDF/архива на `doc.fipi.ru` (или `fipi.ru`), `publisher="ФГБНУ �
 Покрытие позиций КИМ: ОГЭ — 1, 5, 6, 7, 9, 10, 11, 13, 14, 16, 20, 21, 23; ЕГЭ профиль — 1, 3–8, 10, 12,
 14–19. **Не покрыты авторскими заданиями** позиции ЕГЭ 2 (векторы), 9 (прикладная формула), 11 (графики
 функций), 13 (тригонометрическое уравнение), а также часть позиций ОГЭ (2–4, 8, 12, 15, 17–19, 22, 24–25).
-Это осознанное ограничение объёма (30 заданий, по 2 на тему); темы при этом покрывают ключевые разделы.
+Это осознанное ограничение объёма (31 задание: 15 ОГЭ + 16 ЕГЭ; в 14 темах по 2 задания, в `oge_algebra` — 3); темы при этом покрывают ключевые разделы.
 Темы ОГЭ `oge_functions` и `oge_probability` включают последовательности (поз. 14) и описательную
 статистику (поз. 5) — это отражено в названии/описании темы; на ОГЭ позиция 5 относится к работе
 с таблицами (статистика), позиция 10 — к вероятности.
 
 ### 4.3. Формат и проверка заданий
 
-- Все 30 заданий имеют полный набор полей контракта: `slug, exam_type, subject_code, topic_code,
+- Все 31 задание имеют полный набор полей контракта: `slug, exam_type, subject_code, topic_code,
   exam_number, difficulty, task_type, answer_format, statement, choices, correct_answer, tolerance, unit,
   hint_ladder, concept_explanation, solution, criteria, source`. Лишних полей нет.
-- `task_type`: 24 `short_answer`, 2 `single_choice` (`oge-numbers-02`, `oge-inequalities-01`, по 4 варианта,
+- `task_type`: 25 `short_answer`, 2 `single_choice` (`oge-numbers-02`, `oge-inequalities-01`, по 4 варианта,
   `answer_format="choice"`, ключи `1`..`4`, верные ключи — `2`), 4 `open_response`:
   `oge-algebra-02` (№21, ответ 15, критерии 2 балла), `oge-geometry-02` (№23, ответ 156, 2 балла),
   `ege-applied-02` (№16, ответ 12, 2 балла), `ege-parameters-01` (№18, ответ 4, 4 балла).
@@ -307,7 +307,7 @@ PDF/архива на `doc.fipi.ru` (или `fipi.ru`), `publisher="ФГБНУ �
   детерминированно, а критерии — авторские, ориентированные на логику критериев ФИПИ (не копии официальных
   критериев и не официальные материалы).
 - `answer_format`: integer — 18 (14 `short_answer` + 4 `open_response`), decimal — 9,
-  text — 1 (`oge-functions-01`, последовательность цифр `341`: нормализатор backend убирает пробелы,
+  text — 2 (`oge-functions-01`, последовательность цифр `341`: нормализатор backend убирает пробелы,
   поэтому `3 4 1` ≡ `341`), choice — 2.
 - `tolerance`: у decimal — `0` для точных ответов; `0.01` только у `oge-practice-02` (округление до десятых,
   ответ 3,9). У integer/choice/text — `null`. `unit` — `null` у всех (единицы измерения указаны в условии,
@@ -350,7 +350,7 @@ PDF/архива на `doc.fipi.ru` (или `fipi.ru`), `publisher="ФГБНУ �
 
 Дополнительно проверено штатными средствами backend-core (2026-12-23):
 
-- `backend/app/db/seed.py`: `validate_topics` → 15 тем OK; `validate_tasks` → 30 заданий OK;
+- `backend/app/db/seed.py`: `validate_topics` → 15 тем OK; `validate_tasks` → 31 задание OK;
   `_validate_rag_documents` → 6 документов OK; `_load_rag_chunks` → 52 чанка OK (9/10/6/10/10/7);
 - `backend/.venv/Scripts/python.exe -m scripts.ingest_fipi --dry-run --json` → `"ok": true`,
   `"documents": 6`, `"chunks": 52`, `"errors": []`, `"warnings": []` (проверка загрузки и SHA-256
@@ -439,7 +439,7 @@ PDF/архива на `doc.fipi.ru` (или `fipi.ru`), `publisher="ФГБНУ �
 
 | Файл | Назначение |
 |---|---|
-| `content_data_oge.py`, `content_data_ege.py` | исходные данные 15 тем и 30 заданий (Python, без экранирования JSON) |
+| `content_data_oge.py`, `content_data_ege.py` | исходные данные 15 тем и 31 задания (Python, без экранирования JSON) |
 | `build_content.py` | собирает `backend/content/topics.json` и `tasks.json` (атомарная запись) |
 | `rag_candidates.py` | очистка официальных текстов от колонтитулов, список абзацев |
 | `rag_build.py` | собирает `rag_documents.json`, `rag_chunks.jsonl`, `rag_manifest.json`; пишет локальный `rag_chunk_map.json` (заголовки/происхождение чанков) |
@@ -460,7 +460,7 @@ python verify_content.py     # 36 OK, 0 ошибок, 0 предупрежден
 ## 7. Чек-лист соответствия docs/CONTENT.md
 
 - [x] `topics.json`: 7–9 тем на экзамен (7 ОГЭ + 8 ЕГЭ), уникальные `code`, осмысленные описания, `order_index`.
-- [x] `tasks.json`: 22–30 заданий (30), минимум 12 ОГЭ (14) и 10 ЕГЭ (16), по 2–3 на тему (ровно 2), 2–4 `open_response` (4),
+- [x] `tasks.json`: 22–31 задание (31), минимум 12 ОГЭ (15) и 10 ЕГЭ (16), по 2–3 на тему (14 тем по 2 + `oge_algebra` 3), 2–4 `open_response` (4),
       `single_choice` с 2–6 вариантами (2 задания × 4), `short_answer` integer/decimal/text.
 - [x] `slug` уникальны, соответствуют `^[a-z0-9]+(?:-[a-z0-9]+)*$`; `topic_code` существует и совпадает по `exam_type`.
 - [x] `exam_number` в допустимых границах и соответствует позициям демоверсии/спецификации 2027 (см. 4.2).

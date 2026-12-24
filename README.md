@@ -14,7 +14,7 @@ ExamTutor — Android-приложение + FastAPI backend для школьн
 
 - **API:** `http://185.37.228.128/api/v1/` · `/healthz` · `/readyz` (DB/Redis/Qdrant/AI = true) · Swagger `/docs`
 - **Админ-панель:** `http://185.37.228.128/admin/` (email `admin@examtutor.local`; пароль — в `/opt/exam-tutor/.env.docker` на ВМ: `ssh root@185.37.228.128 'grep ^ADMIN_PASSWORD= /opt/exam-tutor/.env.docker'`)
-- **APK для телефона:** `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (21 310 725 байт, SHA-256 `B44ECC84…68CAFC`) — собран с `API_BASE_URL=http://185.37.228.128/api/v1/`; в debug-конфиге cleartext разрешён для этого IP. Старый `Examtutor-debug.apk` ходит на `10.0.2.2:8000`, поэтому **с физического телефона он недоступен** — это и была причина «телефон ломится в никуда».
+- **APK для телефона:** `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (21 571 231 байт, SHA-256 `DAD1EC96…FA163`) — собран с `API_BASE_URL=http://185.37.228.128/api/v1/`; в debug-конфиге cleartext разрешён для этого IP. Старый `Examtutor-debug.apk` ходит на `10.0.2.2:8000`, поэтому **с физического телефона он недоступен** — это и была причина «телефон ломится в никуда».
 - Проверено через публичный URL: `smoke_e2e.py` → ALL PASS; `smoke_e2e_v2.py` → ALL PASS (v2); вход phone-APK на эмуляторе под тестовым пользователем → Home/план загрузились с ВМ. Подробности, эксплуатация и ограничения — [docs/VM_DEPLOYMENT.md](docs/VM_DEPLOYMENT.md).
 
 > ⚠️ Стенд **тестовый**: HTTP без TLS (порт 80), mock-платежи, hash-эмбеддинги, debug APK, dev-данные. Не вводите реальные пароли/ПДн; после теста смените DeepSeek-ключ и admin-пароль. Host key ВМ отличался от прежней записи в `known_hosts` — новый ключ принят только в отдельный `data/ssh_known_hosts_vm` (см. VM_DEPLOYMENT §6).
@@ -79,7 +79,7 @@ ExamTutor — Android-приложение + FastAPI backend для школьн
 | Админка | Отдельные `admin_users` и admin JWT, SPA `/admin`, тикеты/отзывы/фидбек/AI-жалобы/quality events, ручная верификация, тарифы, материалы, экономика, аудит | В этой итерации; см. [ADMIN_PANEL](docs/ADMIN_PANEL.md) |
 | Android v2 | Экраны родителя, истории/деталей/ошибок, поддержки/отзывов, подписки, AI-жалобы с предпросмотром, verification-бейджи; APK 21+ МБ; UI-приёмка на эмуляторе | В этой итерации; фактические сценарии/скриншоты — TESTING §9.4 |
 
-> **Проверено на 2026-12-23:** Docker Compose (postgres/redis/qdrant/backend healthy), миграции `0001→0002`, seed, live DeepSeek (27 вызовов ≈$0,0156), baseline E2E + v2 E2E (ALL PASS), 330 backend-тестов, Verification Engine 104 теста, RBAC админки. **Не считать готовым без отдельной проверки:** реальные платежи Google Play и RTDN, утверждённые цены/оферта, юридическая экспертиза 152-ФЗ и согласий несовершеннолетних, независимый security-аудит/pentest, браузерный E2E админ-SPA, полный охват Android-экранов/accessibility. Подробно — [«Честные ограничения»](#честные-ограничения), [TASKS.md](TASKS.md) и [TESTING §9](docs/TESTING.md).
+> **Проверено на 2026-12-24:** Docker Compose (postgres/redis/qdrant/backend healthy), миграции `0001→0003` (`0003_attempt_reasoning`), seed, независимый аудит всех 31 задания + API-аудит (0 замечаний) и полный путь ученика, live DeepSeek-тьютор (welcome → hint → correct), baseline E2E + v2 E2E (ALL PASS), **331 backend-тест**, Android **29 unit-тестов**, Verification Engine, RBAC админки. **Не считать готовым без отдельной проверки:** реальные платежи Google Play и RTDN, утверждённые цены/оферта, юридическая экспертиза 152-ФЗ и согласий несовершеннолетних, независимый security-аудит/pentest, браузерный E2E админ-SPA, полный охват Android-экранов/accessibility. Подробно — [TASK_AUDIT.md](docs/TASK_AUDIT.md), [«Честные ограничения»](#честные-ограничения), [TASKS.md](TASKS.md) и [TESTING §9–11](docs/TESTING.md).
 
 Актуальный статус и известные ограничения — в [TASKS.md](TASKS.md) и в разделе [«Честные ограничения»](#честные-ограничения).
 
@@ -107,7 +107,7 @@ docker compose exec backend python -m scripts.billing_reconcile
 
 Переменные расширения (полный список — в [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)): `BILLING_PROVIDER=mock|google_play` (локально — `mock`), `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`ADMIN_NAME`, `GOOGLE_PLAY_PACKAGE_NAME`/`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`/`GOOGLE_PLAY_WEBHOOK_SECRET` (пусто/placeholder до 1.2), `VERIFIER_PROVIDER`/`VERIFIER_MODEL`, `UPLOAD_DIR`. Глобальный `AI_DAILY_COST_LIMIT_USD` в `.env.example`/коде на 2026-12-23 не найден — действует per-plan `ai_cost_per_day_usd` (см. [BILLING](docs/BILLING.md)). Реальные секреты — только в `.env`/secret manager; `.env.example` содержит placeholders.
 
-> **Проверка на этой машине (обновлено 2026-12-23, после установки Docker):** `docker compose --env-file .env.docker up -d --build` развёрнут и проверен: postgres/redis/qdrant/backend healthy, `/readyz` → DB/Redis/Qdrant/AI = true, миграции `0001→0002`, seed (31 задание, 3 тарифа, 7 правил, skill graph), RAG fastembed ingest (6 документов, 52 чанка), live E2E v2 и baseline E2E — ALL PASS. Docker CLI в PATH не входит: `C:\Users\expro\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe`. Подробности — [TESTING §9](docs/TESTING.md). Рабочий локальный запуск без Docker — вариант B.
+> **Проверка на этой машине (обновлено 2026-12-24, после аудита заданий):** `docker compose --env-file .env.docker up -d --build` развёрнут и проверен: postgres/redis/qdrant/backend healthy, `/readyz` → DB/Redis/Qdrant/AI = true, миграции `0001→0003`, seed (31 задание, 3 тарифа, 7 правил, skill graph), RAG fastembed ingest (6 документов, 52 чанка), live E2E v2 и baseline E2E — ALL PASS. Docker CLI в PATH не входит: `C:\Users\expro\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe`. Подробности — [TESTING §9](docs/TESTING.md). Рабочий локальный запуск без Docker — вариант B.
 
 ### Вариант B. Локальный запуск на Windows без Docker
 
@@ -306,21 +306,22 @@ exam-tutor/
 
 | Что | Команда | Статус |
 |---|---|---|
-| Backend pytest (baseline + v2) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_lead_v2` | **330 passed, 0 failed** (80.05 s; лог `data/logs/pytest-final-v2b.log`) |
+| Backend pytest (baseline + v2 + аудит) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_qa_full2` | **331 passed, 0 failed** (61.56 s; лог `data/logs/pytest-task-audit-final.log`) |
+| Аудит 31 задания (API, локально и ВМ) | `backend\.venv\Scripts\python.exe qa\audit_tasks.py` | **31 задание, 0 issues**; 17 пограничных форматов + 4 open-response + 422-пробы; [TASK_AUDIT](docs/TASK_AUDIT.md), `data/logs/task-audit-local-fixed.log`, `task-audit-vm-fixed.log` |
 | API E2E (MVP-регрессия) | `backend\.venv\Scripts\python.exe scripts\smoke_e2e.py` | **ALL PASS** на Docker Compose (`data/logs/smoke-e2e-baseline-docker.log`) |
 | API E2E v2 | `backend\.venv\Scripts\python.exe scripts\smoke_e2e_v2.py` | **ALL PASS (v2)** на Docker Compose (`data/logs/smoke-e2e-v2-docker-final.log`), host (`smoke-e2e-v2-final.log`); 100+ проверок |
 | Android unit (domain) | `cd android; .\gradlew.bat --no-daemon --no-watch-fs :domain:test` | **29 passed** (16 `ExtensionRulesTest` + 13 `RulesTest`) |
-| Android debug APK | `pwsh -File scripts\build_android.ps1` | **BUILD SUCCESSFUL**; `dist/Examtutor-debug.apk` — 21 310 725 байт (16:36:37, финальная пересборка; UI-прогон — на 21 078 718) |
+| Android debug/phone APK | `cd android; .\gradlew.bat --no-daemon --no-watch-fs testDebugUnitTest assembleDebug` | **BUILD SUCCESSFUL**; APK — 21 571 231 байт (2026-12-24); UI-прогон — на phone APK; см. [TESTING §11](docs/TESTING.md) |
 | Эмулятор | AVD `examTutor` (Android 15), скриншоты в [docs/assets/](docs/assets/) | Student + parent сценарии v2 на live backend; см. [docs/TESTING.md](docs/TESTING.md) §9.4 |
 | DeepSeek live | `scripts/smoke_ai.py` + live E2E | **OK**: 27 вызовов, 83 785 prompt + 5 544 completion токенов, ≈$0.015644; `deepseek-flash`, prompt 1.0.0; полный диалог tutor + evaluator в E2E; ключ не логируется |
 | Docker Compose | `docker compose --env-file .env.docker up -d --build` | **Проверено**: postgres/redis/qdrant/backend healthy; `/readyz` DB/Redis/Qdrant/AI=true; миграции+seed+RAG fastembed (52 points); `/admin/` |
-| RBAC / Verification / Billing | pytest | RBAC enforced (20+ отказов); verification 104 passed; billing 28 passed; family 17; diagnostic 23; feedback/admin 12; schema 9 |
+| RBAC / Verification / Billing | pytest | RBAC enforced (20+ отказов); распределение по файлам — TESTING §9/§11; всего 331 passed; verification покрывает строгие правила корней (запятая/дубли) |
 
 Подробные результаты, покрытие сценариев и известные дефекты — в [docs/TESTING.md](docs/TESTING.md).
 
 ## Честные ограничения
 
-1. **Docker:** Docker Desktop установлен (29.10.2 / Compose 5.8.1); **compose-стек проверен**: postgres/redis/qdrant/backend healthy, миграции 0001→0002, seed, RAG fastembed ingest (6 docs/52 points), live DeepSeek E2E и baseline E2E — ALL PASS; `/admin/` доступна. CLI не в PATH — используйте `C:\Users\expro\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe`. Ограничения: один хост/dev-окружение, production TLS/бэкапы/мониторинг/нагрузка не проверялись.
+1. **Docker:** Docker Desktop установлен (29.10.2 / Compose 5.8.1); **compose-стек проверен**: postgres/redis/qdrant/backend healthy, миграции 0001→0003 (`0003_attempt_reasoning`), seed, RAG fastembed ingest (6 docs/52 points), live DeepSeek E2E и baseline E2E — ALL PASS; `/admin/` доступна. CLI не в PATH — используйте `C:\Users\expro\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe`. Ограничения: один хост/dev-окружение, production TLS/бэкапы/мониторинг/нагрузка не проверялись.
 2. **DeepSeek:** live-проверка пройдена: smoke evaluator + полный диалог тьютора в v2 E2E на live DeepSeek (welcome → wrong → hint → explain → correct), model/prompt/usage/verification сохранены. Суммарно 27 вызовов, 83 785 prompt + 5 544 completion токенов, ≈$0.015644 (на момент сбора). AI-квота на живом HTTP не исчерпывалась (дорого) — unit-тесты consume/402/cost guard; диагностическая квота проверена в E2E. `AI_PROVIDER=scripted` — только тесты/демо.
 3. **Не все задания — официальные.** В каталоге — авторские задания в формате ОГЭ/ЕГЭ; они маркированы как ExamTutor Original. Официальные материалы ФИПИ (2027) используются в RAG и как источник требований/структуры; выдуманных заданий ФИПИ нет. Полный открытый банк ФИПИ не импортирован (см. ROADMAP).
 4. **Нет юридической экспертизы и независимого пентеста.** Для публичного запуска нужны проверка 152-ФЗ/несовершеннолетних, политика ПДн, согласия, оферта/автопродление, подтверждение email/сброс пароля, 2FA, пентест и red-team промптов; см. [docs/SECURITY.md](docs/SECURITY.md), [docs/FAMILY_PRIVACY.md](docs/FAMILY_PRIVACY.md).
@@ -331,6 +332,7 @@ exam-tutor/
 ## Документация
 
 - [TASKS.md](TASKS.md) — живой план, статусы, журнал ограничений.
+- [docs/TASK_AUDIT.md](docs/TASK_AUDIT.md) — аудит всех 31 задания, найденные баги и исправления (2026-12-24).
 - [docs/PRODUCT.md](docs/PRODUCT.md) — продукт, аудитория, MVP, метрики, монетизация.
 - [docs/USER_FLOWS.md](docs/USER_FLOWS.md) — пользовательские сценарии.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — этапы и приоритеты.

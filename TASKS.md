@@ -309,6 +309,13 @@
 
 - [x] ВМ `185.37.228.128` (Ubuntu 22.04, 1 vCPU/970 MiB/2.7 ГБ свободно): установлен `docker-compose-v2` 2.40.3, поднят стек `/opt/exam-tutor` (postgres, redis, qdrant, backend) на порту 80; `/readyz` через публичный IP — DB/Redis/Qdrant/AI=true; миграции 0001→0002; seed (31 задание, 3 тарифа, 37 навыков, 51 связь, 7 правил, admin); RAG hash 52 чанка; live DeepSeek.
 - [x] E2E через публичный URL: baseline ALL PASS (`data/logs/vm-smoke-e2e-baseline.log`), v2 ALL PASS (`data/logs/vm-smoke-e2e-v2.log`).
-- [x] Phone APK `dist/Examtutor-phone.apk` (21 310 725 Б, SHA-256 `B44ECC84…68CAFC`) с `API_BASE_URL=http://185.37.228.128/api/v1/`; debug cleartext для IP; скачивание `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (GET 200, SHA совпал); вход на эмуляторе → данные с ВМ. Старый APK использовал `10.0.2.2` (только эмулятор) — причина «телефон в никуда».
+- [x] Phone APK `dist/Examtutor-phone.apk` (обновлён 2026-12-24: 21 571 231 Б, SHA-256 `DAD1EC96…FA163`; предыдущая сборка 21 310 725 Б, `B44ECC84…68CAFC`) с `API_BASE_URL=http://185.37.228.128/api/v1/`; debug cleartext для IP; скачивание `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (GET 200, SHA совпал); вход на эмуляторе → данные с ВМ. Старый APK использовал `10.0.2.2` (только эмулятор) — причина «телефон в никуда».
 - [x] Исправлен CRLF `entrypoint.sh` на ВМ (git archive Windows); host key ВМ изменился — новый принят только в `data/ssh_known_hosts_vm`, глобальный `known_hosts` не менялся.
 - [ ] Ограничения стенда: HTTP без TLS (80), публичная админка без 2FA, mock-биллинг, hash-RAG, debug APK, 1 CPU/1 ГБ RAM; бэкапы/мониторинг/ротация после теста; 443 xray не трогали. См. [docs/VM_DEPLOYMENT.md](docs/VM_DEPLOYMENT.md).
+
+## Аудит заданий и путь ученика (2026-12-24)
+
+- [x] Независимо пересчитаны все 31 задание: ответы совпали; ошибок в эталонах/решениях нет. Отчёт — [docs/TASK_AUDIT.md](docs/TASK_AUDIT.md).
+- [x] Исправлены ложный допуск `3.91` в `oge-practice-02`, приём запятой/дублей корней в verification, open-response reasoning (миграция `0003_attempt_reasoning`, API, Android, история), конфликт диагностики с open-response, ошибка понятия и утечка подсказок в `oge-numbers-02`, формулировки условий, подсказки и подсказки ввода.
+- [x] `qa/audit_tasks.py`: **31 задание, 0 issues** локально и на ВМ; backend **331 passed**; Android **29 passed**; оба APK пересобраны; ВМ обновлена (`0003_attempt_reasoning`, rules force-seed, новый phone APK, SHA совпал).
+- [x] UI-прогулка phone APK против ВМ: регистрация → onboarding → диагностика (8 вопросов, early stop, open-response с пояснением) → результат → план → задания (open-response с рассуждением, text-корни, отрицательный integer, choice) → ошибка 3.91 и тьютор live → история с рассуждением → ошибки. Детали — TESTING §11, скриншоты `qa/android/ext/qa-*.png`.

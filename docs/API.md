@@ -228,6 +228,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
 ```
 
 - `answer` — 1–1000 символов.
+- `reasoning` — 0–4000 символов; обязателен для заданий с `task_type="open_response"` (иначе 422 `validation_error`). Это решение/рассуждение; автоматически по эталону проверяется только `answer` (итоговый ответ). Рассуждение сохраняется в `task_attempts.reasoning`, возвращается в `AttemptResult.reasoning` и в истории; `criteria_compliance` для open-response имеет статус `manual_review`.
 - `mode`: `learning` | `practice` | `exam`. В `exam` подсказки и тьютор недоступны; проверка и разбор происходят только после отправки.
 - `response_time_ms` — опционально, 0–3 600 000.
 
@@ -246,6 +247,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
   "criteria": null,
   "topic_mastery": { "topic_id": 1, "mastery": 0.67, "confidence": 0.42, "status": "developing" },
   "plan_updated": true,
+  "reasoning": null,
   "progress": { "tasks_solved": 1, "attempts_count": 1, "accuracy_percent": 100.0 }
 }
 ```
@@ -253,7 +255,7 @@ Query-параметры (все опциональны): `exam_type=oge|ege`, `
 - Эталон и решение возвращаются после отправки (в том числе при ошибке) — это разбор, а не подсказка до ответа.
 - `error_type`: `concept` | `calculation` | `formula` | `logic` | `inattention` | `incomplete` | `unknown` | `null`.
 - `score`: 0..1; `correct_answer` — канонический эталон из БД; `solution` — проверенное решение.
-- Попытка сохраняется в `task_attempts`, обновляет `knowledge_map`, `user_mistakes`, дневную `learning_progress` и активный план.
+- Попытка сохраняется в `task_attempts` (включая `reasoning`), обновляет `knowledge_map`, `user_mistakes`, дневную `learning_progress` и активный план.
 - Идемпотентность не гарантируется: каждый POST — новая попытка.
 
 ## 4. Диагностика

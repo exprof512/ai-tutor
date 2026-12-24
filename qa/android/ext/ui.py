@@ -17,10 +17,11 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+import os
 from pathlib import Path
 
 ADB = r"D:\Android\sdk\platform-tools\adb.exe"
-SERIAL = "emulator-5556"
+SERIAL = os.environ.get("EXAMTUTOR_ADB_SERIAL", "emulator-5556")
 DIR = Path(r"D:\Github\exam-tutor\qa\android\ext")
 
 

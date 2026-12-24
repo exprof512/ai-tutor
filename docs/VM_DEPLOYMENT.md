@@ -1,4 +1,4 @@
-# Тестовый стенд ExamTutor на ВМ (2026-12-23)
+# Тестовый стенд ExamTutor на ВМ (обновлено 2026-12-24)
 
 > Это **тестовый/dev-стенд для проверки приложения с телефона**, не production. Публичный HTTP без TLS, mock-платежи, hash-эмбеддинги, dev-БД и тестовые аккаунты. Не используйте реальные пароли, личные данные и реальные платежи; после тестирования смените DeepSeek-ключ и пароль администратора.
 
@@ -10,7 +10,7 @@
 | Health / readiness | `http://185.37.228.128/healthz` · `http://185.37.228.128/readyz` |
 | Swagger | `http://185.37.228.128/docs` |
 | Админ-панель | `http://185.37.228.128/admin/` |
-| APK для телефона | `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (21 310 725 байт, SHA-256 `B44ECC84…68CAFC`) |
+| APK для телефона | `http://185.37.228.128/admin/assets/Examtutor-phone.apk` (21 571 231 байт, SHA-256 `DAD1EC96…FA163`) |
 | ВМ | `root@185.37.228.128`, Ubuntu 22.04.1 LTS, 1 vCPU, 970 MiB RAM + 1.6 GiB swap, 8.8 GiB диск |
 | Каталог деплоя | `/opt/exam-tutor` (права 700; `.env`/`.env.docker` — 600) |
 
@@ -27,10 +27,10 @@ ssh root@185.37.228.128 'grep ^ADMIN_PASSWORD= /opt/exam-tutor/.env.docker'
 ## 2. Что развёрнуто
 
 - Docker 29.1.3 (уже был на ВМ) + `docker-compose-v2` 2.40.3 (установлен из `jammy-updates/universe`).
-- `/opt/exam-tutor`: `backend/`, `docker-compose.yml`, `.env`, `.env.docker`. Исходники — из коммита `c2aacc2` (git archive); Docker-сборка на ВМ из slim-`requirements.txt` (без `fastembed`, `onnxruntime`, `pgserver`, `pytest`) — образ `exam-tutor-backend:local` заметно меньше.
+- `/opt/exam-tutor`: `backend/`, `docker-compose.yml`, `.env`, `.env.docker`. Исходники — из коммита `d2142db` (аудит заданий; git archive); Docker-сборка на ВМ из slim-`requirements.txt` (без `fastembed`, `onnxruntime`, `pgserver`, `pytest`) — образ `exam-tutor-backend:local` заметно меньше.
 - `docker compose --env-file .env.docker up -d --build`: **postgres 16, redis 7, qdrant, backend — healthy**.
 - Порты: backend `0.0.0.0:80 → 8000`; PostgreSQL `127.0.0.1:55433`; Qdrant `127.0.0.1:6334`; Redis только внутри compose-сети. Порт 443 занят существующим `amnezia-xray` — **не трогали**.
-- Entrypoint: ожидание PostgreSQL → `alembic upgrade head` (0001 → 0002_extension_v2) → `scripts.seed_content` (31 задание, 15 тем, 3 плана, 37 skill_nodes, 51 task_skill_link, 7 verification rules, admin создан) → RAG ingest → uvicorn. `billing_reconcile` выполняется при старте.
+- Entrypoint: ожидание PostgreSQL → `alembic upgrade head` (0001 → 0002_extension_v2 → 0003_attempt_reasoning) → `scripts.seed_content` (31 задание, 15 тем, 3 плана, 37 skill_nodes, 51 task_skill_link, 7 verification rules, admin создан) → RAG ingest → uvicorn. `billing_reconcile` выполняется при старте.
 - **RAG:** `EMBEDDING_PROVIDER=hash`, `RAG_SCORE_THRESHOLD=0.05`; Qdrant collection `exam_tutor_knowledge` — 6 документов / 52 чанка. Hash выбран из-за 1 vCPU/970 MiB RAM и 2.7 ГБ свободного диска: fastembed/onnxruntime на этой ВМ не устанавливались. Семантика поиска слабее, чем у fastembed (см. RAG.md); для теста приложения источники работают.
 - **AI:** `AI_PROVIDER=deepseek`, `DEEPSEEK_MODEL=deepseek-flash`, ключ передан из локального `.env` (не в git, не в логах). Live-диалог тьютора проверен через публичный URL.
 - **Биллинг:** `BILLING_PROVIDER=mock`; цены тарифов `null`/placeholder; реальный Google Play не подключён. Админ-панель использует сгенерированный `ADMIN_PASSWORD`.
@@ -38,17 +38,19 @@ ssh root@185.37.228.128 'grep ^ADMIN_PASSWORD= /opt/exam-tutor/.env.docker'
 
 ### Docker-исправление при первом запуске
 
-`git archive` на Windows отдал `backend/entrypoint.sh` с CRLF → контейнер падал `exec /usr/local/bin/entrypoint.sh failed: No such file or directory` (фактически не находился интерпретатор `/bin/sh\r`). На ВМ выполнено `sed -i 's/\r$//' backend/entrypoint.sh`, после чего образ пересобран. Для будущих деплоев с Windows: используйте `git archive` с `-c core.autocrlf=false`/`.gitattributes` или нормализуйте `*.sh` до сборки.
+`git archive` на Windows отдал `backend/entrypoint.sh` с CRLF → контейнер падал `exec /usr/local/bin/entrypoint.sh failed: No such file or directory` (фактически не находился интерпретатор `/bin/sh\r`). В деплое 2026-12-24 CRLF снова проявился. Надёжный способ: локально нормализовать `backend/entrypoint.sh` (Python: заменить `\r\n`→`\n`), проверить `file` = LF, скопировать `scp` и пересобрать образ. **Не использовать `tr -d "\r"`**: в shell это может удалить буквы `r` (получилось `pintf`). После правки `git archive` — проверять `file backend/entrypoint.sh` и `grep -c printf backend/entrypoint.sh` до сборки.
 
 ## 3. Проверка стенда (фактические прогоны через интернет)
 
 С локальной машины (`193.32.179.108`), т.е. по публичному пути, не через localhost:
 
 - `GET http://185.37.228.128/readyz` → `{"status":"ready","checks":{"database":true,"redis":true,"qdrant":true,"ai_configured":true}}`.
-- `GET /admin/` → 200 (SPA, CSP); `GET /admin/assets/Examtutor-phone.apk` → 200, 21 310 725 байт, SHA-256 совпал с локальным.
+- `GET /admin/` → 200 (SPA, CSP); `GET /admin/assets/Examtutor-phone.apk` → 200, 21 571 231 байт, SHA-256 совпал с локальным (`DAD1EC96…FA163`).
 - **`scripts/smoke_e2e.py`** против `http://185.37.228.128` → **RESULT: ALL PASS** (`data/logs/vm-smoke-e2e-baseline.log`): регистрация, диагностика, план, live DeepSeek тьютор, RAG-поиск (hash), refresh rotation, readiness, удаление.
 - **`scripts/smoke_e2e_v2.py`** против `http://185.37.228.128` → **RESULT: ALL PASS (v2)** (`data/logs/vm-smoke-e2e-v2.log`): семья/согласие/404/403/revoke, адаптивная диагностика, live DeepSeek, история родителя/ученика, AI-жалоба, поддержка, админка/RBAC, тарифы/mock checkout/refund/reconcile, verification (programmatic override).
 - **Android phone APK** установлен на `emulator-5556` (чистая установка после `pm clear`), вход `v2_student_…@example.com` → Home загрузил данные с ВМ (168 дней до экзамена, 2 решённых, 60% точности, план, pending-заявка родителя). Это подтверждает, что APK ходит на публичный IP, а не на `10.0.2.2`. Первый холодный старт на перегруженном эмуляторе занял ~1 минуту; на реальном телефоне ожидаемо быстрее.
+- **Аудит заданий и исправления (2026-12-24):** `qa/audit_tasks.py` против `http://185.37.228.128` → **31 задание, 0 issues** (`data/logs/task-audit-vm-fixed.log`): все верные ответы приняты, неверные отклонены, 17 пограничных форматов (включая `3.91`→false, `2,3`→false, дубли корней→false), 4 open-response с отдельным `reasoning` → true, без `reasoning` → 422. На ВМ: `alembic current` → `0003_attempt_reasoning (head)`, `seed_verification_rules --force` обновил 3 правила; новый phone APK залит в контейнер и сверен по SHA-256. Подробно — [TASK_AUDIT.md](TASK_AUDIT.md).
+
 
 ## 4. Установка на телефон
 

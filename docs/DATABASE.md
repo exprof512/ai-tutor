@@ -1,6 +1,6 @@
 # Модель данных ExamTutor
 
-СУБД: **PostgreSQL 16** (production/Compose), SQLAlchemy 2 async + Alembic. Миграции: [`backend/migrations/versions/0001_initial.py`](../backend/migrations/versions/0001_initial.py) (MVP, 22 таблицы) и [`backend/migrations/versions/0002_extension_v2.py`](../backend/migrations/versions/0002_extension_v2.py) (расширение 1.1: **30 новых таблиц** → 52 по миграциям; поля существующих таблиц). Для unit-тестов допустим SQLite (`aiosqlite`), но интеграционный/локальный запуск проверен на PostgreSQL.
+СУБД: **PostgreSQL 16** (production/Compose), SQLAlchemy 2 async + Alembic. Миграции: [`backend/migrations/versions/0001_initial.py`](../backend/migrations/versions/0001_initial.py) (MVP, 22 таблицы), [`backend/migrations/versions/0002_extension_v2.py`](../backend/migrations/versions/0002_extension_v2.py) (расширение 1.1: **30 новых таблиц** → 52 по миграциям; поля существующих таблиц) и [`backend/migrations/versions/0003_attempt_reasoning.py`](../backend/migrations/versions/0003_attempt_reasoning.py) (`task_attempts.reasoning` для open-response; актуальный head — `0003_attempt_reasoning`). Для unit-тестов допустим SQLite (`aiosqlite`), но интеграционный/локальный запуск проверен на PostgreSQL.
 
 - 52 таблицы по миграциям (22 базовых + 30 новых; фактическое число в живой БД подтвердить `alembic current`/`\dt` — за lead). Все PK — UUID (кроме справочников `subjects`, `exams`, `topics`, `skill_nodes`, у них integer identity).
 - Время — `TIMESTAMPTZ` (UTC). JSON-поля — `JSONB` (совместимый variant для SQLite).
@@ -75,7 +75,7 @@ Qdrant хранит векторы RAG-чанков; PostgreSQL `rag_documents`/
 | `diagnostic_sessions` | id UUID, user_id FK CASCADE, exam_type, subject_code, status (in_progress/completed/abandoned), total_questions=10, answered_count, correct_count, current_task_id, asked_task_ids JSONB, ability_estimate, stop_reason, confidence, started_at, completed_at, time_limit_seconds, expires_at, readiness_percent, result; + Extension v2: stop_reason/confidence | Один активный поток на пользователя: `POST /start` возобновляет активную неистёкшую сессию того же экзамена (без списания квоты); `abandoned` — при явном запросе другого экзамена/предмета; таймер 900 с. |
 | `diagnostic_answers` | id, session_id FK CASCADE, task_id FK, position, answer, normalized_answer, is_correct, score, error_type, response_time_ms, created_at | Уникальность (session_id, position) / task. `ability_before/after` — в `diagnostic_question_history`. |
 | `knowledge_map` | id, user_id FK CASCADE, topic_id FK, mastery NUMERIC/float, confidence, attempts_count, correct_count, updated_at, unique(user_id, topic_id) | Агрегат mastery; пересчитывается из активных попыток. |
-| `task_attempts` | id UUID, user_id FK CASCADE, task_id FK, tutor_session_id FK nullable, answer, normalized_answer, is_correct, score, error_type, mode (learning/practice/exam), source (standalone/tutor), feedback, response_time_ms, feed/reverted_at?, created_at | Активные = `reverted_at IS NULL`. Rewind помечает `reverted_at` и пересчитывает агрегаты. Индексы user_id/created_at, task_id, tutor_session_id. |
+| `task_attempts` | id UUID, user_id FK CASCADE, task_id FK, tutor_session_id FK nullable, answer, reasoning (nullable), normalized_answer, is_correct, score, error_type, mode (learning/practice/exam), source (standalone/tutor), feedback, response_time_ms, feed/reverted_at?, created_at | Активные = `reverted_at IS NULL`. Rewind помечает `reverted_at` и пересчитывает агрегаты. Индексы user_id/created_at, task_id, tutor_session_id. `reasoning` — решение/рассуждение для open-response (миграция 0003), не участвует в автопроверке. |
 | `learning_progress` | id, user_id FK CASCADE, activity_date DATE, attempts_count, correct_count, study_minutes, tasks_solved?, timestamps, unique(user_id, activity_date) | Дневная агрегация для streak/динамики. |
 | `user_mistakes` | id, user_id FK CASCADE, task_id FK, topic_id FK, error_type, attempts_count, status (open/resolved), last_attempt_at, resolved_at, unique(user_id, task_id, error_type)? | Для повторных ошибок и плана. |
 | `study_plans` | id UUID, user_id FK CASCADE, exam_type, subject_id, status (active/archived), target_score, exam_date, daily_minutes, version, rationale, plan_signature, generated_at, updated_at, unique partial active per user? | Активный план один; старые архивируются. |
@@ -115,6 +115,7 @@ Qdrant хранит векторы RAG-чанков; PostgreSQL `rag_documents`/
 ### 5.1. Расширение v2 (в работе; финальная проверка — TESTING §9)
 
 - Миграция `0002_extension_v2` (down_revision `0001`) создаёт 30 таблиц и расширяет `users`, `tutor_sessions`, `tutor_messages`, `task_attempts`, `diagnostic_sessions`; batch-режим для совместимости SQLite/PG. **Применение на PostgreSQL и число таблиц (52) подтвердить в TESTING §9.**
+- Миграция `0003_attempt_reasoning` (down_revision `0002_extension_v2`) добавляет nullable `task_attempts.reasoning`; обратимо удаляется в downgrade. Применена на ВМ (`alembic current` → `0003_attempt_reasoning (head)`), upgrade/downgrade 0003→0002→0001→head покрыт тестом `test_migration_0002_upgrade_downgrade_upgrade` (имя историческое).
 - Seed: планы (3; существующие строки не перезаписываются), граф навыков (31 навык/6 доменов/28 зависимостей), правила верификации (фактически 7 на 2026-12-23), задания (31, включая `oge-quadratic-roots`), администратор из env. Точные счётчики — по логу seed.
 - `users.role`: CHECK в миграции допускает `('student','parent','admin')`, и тест `test_user_role_check_allows_parent_and_admin` это **явно фиксирует**, тогда как `EXTENSION_SPEC` §1 и публичная регистрация/`roles.py` разрешают только `student|parent`. **Расхождение контракта и БД:** API-путь `role='admin'` закрыт (регистрация → 403/422), admin-доступ идёт через `admin_users`; но строка `users.role='admin'` технически возможна. Требует решения lead/архитектора: ужесточить CHECK до `student|parent` (поправив тест) **или** явно разрешить `admin` в контракте/ADR как legacy-значение без API-доступа. Не оставлять недокументированным (см. SECURITY §12.1 #14).
 
@@ -193,7 +194,7 @@ Qdrant хранит векторы RAG-чанков; PostgreSQL `rag_documents`/
 | `users` | CHECK role (см. §5.1) | `student|parent|admin` в БД; API — только student/parent |
 | `tutor_sessions` | `duration_ms` (default 0), `last_activity_at`, `verification_status` | длительность, активность, сводка верификации |
 | `tutor_messages` | `provider`, `model`, `prompt_version`, `prompt_tokens`, `completion_tokens`, `cost_usd`, `response_time_ms`, `verification` JSONB | атрибуция/стоимость/верификация |
-| `task_attempts` | `verification_method`, `verification_confidence`, `duration_ms` | метод/уверенность проверки |
+| `task_attempts` | `verification_method`, `verification_confidence`, `duration_ms`, `reasoning` | метод/уверенность проверки; решение open-response (0003) |
 | `diagnostic_sessions` | `stop_reason`, `confidence` | early stop, уверенность |
 
 ### 6.8. Индексы, ограничения, каскады (v2)
@@ -238,6 +239,6 @@ erDiagram
 
 ### 6.10. Проверка v2
 
-- `alembic upgrade head` → 52 таблицы (подтвердить); повторный seed идемпотентен; FK/CHECK/индексы — по миграции `0002_extension_v2`.
+- `alembic upgrade head` → 52 таблицы (53 с `alembic_version`), head `0003_attempt_reasoning`; повторный seed идемпотентен; FK/CHECK/индексы — по миграциям `0002`/`0003`.
 - Тесты: `test_extension_schema.py`, `test_family_history.py`, `test_feedback_admin.py` и др. — счётчики/покрытие в [`TESTING.md`](TESTING.md) §9 (не выдумывать).
 - Открытые вопросы: CHECK `users.role` (см. §5.1), удаление файлов вложений, retention, `support_tickets.ai_error_report_id` FK, каскад DELETE для новых таблиц (добавить подсчёт строк), фактическое число таблиц.
