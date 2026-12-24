@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
-  ТОЛЬКО staging (внутренняя сборка для теста на ВМ по HTTP-IP).
-  Production release использует src/main/res/xml/network_security_config.xml
-  с cleartextTrafficPermitted="false" (HTTPS only).
+  РўРћР›Р¬РљРћ staging (РІРЅСѓС‚СЂРµРЅРЅСЏСЏ СЃР±РѕСЂРєР° РґР»СЏ С‚РµСЃС‚Р° РЅР° Р’Рњ РїРѕ HTTP-IP).
+  Production release РёСЃРїРѕР»СЊР·СѓРµС‚ src/main/res/xml/network_security_config.xml
+  СЃ cleartextTrafficPermitted="false" (HTTPS only).
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
@@ -12,6 +12,7 @@
     </base-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">185.37.228.128</domain>
+        <domain includeSubdomains="false">194.226.121.192</domain>
         <domain includeSubdomains="false">10.0.2.2</domain>
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>

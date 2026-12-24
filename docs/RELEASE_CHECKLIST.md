@@ -60,8 +60,10 @@
       лимиты из настроек; 403 на billing; neutral 402-сообщения; checkout guard).
 - [x] `docker compose prod config` — валиден; наружу только nginx 80/443; БД/Redis/Qdrant/backend
       не публикуются (проверено `config --format json`).
-- [x] backup/restore/healthcheck/cron — `bash -n` OK; **не запускались** на живой БД/ВМ; restore
-      не проверялся фактически; offsite-бэкапы/ретенция/алерты — план.
+- [x] backup/restore/healthcheck/cron — `bash -n` OK; **на RF staging 194.226.121.192**: backup
+      (SHA-256 проверен), cron backup 03:30 UTC + healthcheck каждые 5 мин установлены, restore
+      фактически выполнен (safety backup, БД восстановлена, `/readyz` 200), logrotate настроен;
+      offsite-бэкапы и внешние алерты — не настроены; production-overlay restore — не проверялся.
 - [x] Защита API: rate limiting (Redis/in-memory), body limit, JWT rotation, RBAC, ownership-404,
       AI cost/usage, security headers/CSP в admin; пентест/независимый аудит — **не проводился**.
 - [x] PII: email/display_name/контакты не отправляются в DeepSeek (проверено по коду AI-слоя:
@@ -81,8 +83,8 @@
 - [x] Open-response: многострочное «Решение и рассуждение» + итоговый ответ; пустое рассуждение
       не отправляется; результат/история показывают рассуждение и ручную проверку критериев.
 - [x] Удаление диалога: иконка в истории диалога → подтверждение → удаление; возврат в историю
-      с автообновлением (`LifecycleEventEffect ON_RESUME`) — проверено: счётчик 7→6, запись
-      «С тьютором» исчезла без ручного обновления; ошибка удаления показывается.
+      с автообновлением (`LifecycleEventEffect ON_RESUME`) — проверено на RF-стенде: счётчик 1→0,
+      запись «С тьютором» исчезла без ручного обновления; ошибка удаления показывается.
 - [x] Unit-тесты: **29 passed** (domain); `assembleStaging`, `assembleRelease`, `bundleRelease`
       — BUILD SUCCESSFUL (см. `data/logs/android-release1-final-build2.log`).
 - [x] Release/build config: `versionCode=10000`, `versionName=1.0.0`; staging `.staging` +
@@ -140,9 +142,9 @@
 - Android: **29** domain unit-test passed; `assembleStaging` / `assembleRelease` / `bundleRelease`
   BUILD SUCCESSFUL; `lintRelease` — 0 errors / 24 warnings; staging APK установлен/запущен на
   эмуляторе (VM staging), удаление диалога и автообновление истории проверены.
-- Аудит заданий: `qa/audit_tasks.py` — 31 задание, 0 issues против free-mode ВМ
-  (`data/logs/task-audit-vm-release1.log`).
-- Артефакты: `dist/ekzamtutor-1.0.0-staging.apk` (21 427 570 Б, debug, SHA-256 `3847a15c…f24c1`; файл на ВМ скачан по публичному URL и SHA совпал), `dist/ekzamtutor-1.0.0-release-unsigned.apk` (13 979 130 Б, SHA `a8928bbf…daf2`), `dist/ekzamtutor-1.0.0-release-unsigned.aab` (13 614 735 Б, SHA `0b442982…7175`); `dist/SHA256SUMS`.
+- Аудит заданий: `qa/audit_tasks.py` — 31 задание, **0 issues** против free-mode RF-ВМ
+  (`data/logs/task-audit-rf2.log`, fastembed RAG + live DeepSeek; ранее также `task-audit-vm-release1.log`).
+- Артефакты: `dist/ekzamtutor-1.0.0-staging.apk` (21 427 570 Б, debug, SHA-256 `126c899d…42c8fe`; RF-сборка под `194.226.121.192`, файл скачан по публичному URL и SHA совпал), `dist/ekzamtutor-1.0.0-release-unsigned.apk` (13 979 130 Б, SHA `a8928bbf…daf2`), `dist/ekzamtutor-1.0.0-release-unsigned.aab` (13 614 735 Б, SHA `0b442982…7175`); `dist/SHA256SUMS`.
 
 ## 8. Go / No-Go
 
@@ -151,3 +153,25 @@
 согласия/возрастной gate, публичные URL, аккаунты магазинов, production backup/restore и
 независимый security-аудит. **GO для внутреннего тестирования staging APK** на тестовых данных.
 Публикация — только после закрытия блокеров и явного разрешения владельца.
+
+## 9. RF-стенд 194.226.121.192 и очистка прежней ВМ (2026-12-24)
+
+- [x] Новая ВМ в РФ `root@194.226.121.192`: Ubuntu 26.04.1 LTS, 2 vCPU, 1.9 GiB RAM + 2 GiB swap,
+      28 GiB; установлены `docker.io` 29.1.3, `docker-compose-v2` 2.40.3, cron, fail2ban;
+      ufw active (22/80/443); Docker/cron/fail2ban enabled; лог-ротация Docker и logrotate.
+- [x] Проект развёрнут в `/opt/exam-tutor` (архив Release 1.0 + staging-правки): PostgreSQL 16,
+      Redis 7, Qdrant, backend :80; `APP_ENV=staging`, `BILLING_ENABLED=false`,
+      **`EMBEDDING_PROVIDER=fastembed`** (6 документов/52 чанка), live DeepSeek; seed 31 задания.
+- [x] `/healthz` version 1.0.0; `/readyz` все true; `/admin/` 200; admin login 200; billing/admin
+      plans → 403; регистрация/вход; аудит 31 задания — 0 issues; staging APK (RF) на эмуляторе:
+      вход, профиль без биллинга, история, удаление диалога с автообновлением.
+- [x] Backup и restore фактически проверены; cron backup/healthcheck; отчёт:
+      [`RF_VM_DEPLOYMENT.md`](RF_VM_DEPLOYMENT.md). Offsite/внешние алерты/HTTPS — нет.
+- [x] Перезагрузка ВМ: Docker/cron/fail2ban/ufw/swap и стек поднялись, `/readyz` 200, данные/APK
+      на месте.
+- [x] **Прежняя ВМ `185.37.228.128` очищена:** удалены все 4 контейнера `exam-tutor-*`, volumes
+      `exam-tutor_*`, network `exam-tutor-backend`, образ `exam-tutor-backend:local`, базовые
+      образы и `/opt/exam-tutor`; проверено — остались только `amnezia-xray` (443) и его данные,
+      `/opt/amnezia`, `/opt/containerd`; `exam-tutor`-следов нет.
+- [ ] Production по-прежнему NO-GO: нет домена/HTTPS, release-ключа, юридической готовности,
+      согласий/возрастного gate, публичных URL, аккаунтов магазинов, offsite/внешнего мониторинга.

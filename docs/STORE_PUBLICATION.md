@@ -6,6 +6,12 @@
 > Ниже — честный чек-лист и инструкции; не считать пункт выполненным без фактического действия.
 > **Не публикуйте приложение без отдельного разрешения владельца.**
 
+> **Текущий стенд (2026-12-24):** `http://194.226.121.192/` (ВМ в РФ, Ubuntu 26.04, fastembed RAG,
+> DeepSeek live, `APP_ENV=staging`, `BILLING_ENABLED=false`, backup/restore и reboot проверены).
+> Внутренний staging APK: `http://194.226.121.192/admin/assets/ekzamtutor-1.0.0-staging.apk`
+> (SHA-256 `126c899d…42c8fe`). Прежняя ВМ `185.37.228.128` очищена. Это по-прежнему **не
+> production** и не готовый к магазинам артефакт.
+
 ## 1. Идентичность и сборка
 
 | Параметр | Значение Release 1.0 |
@@ -139,14 +145,14 @@ Gradle отклоняет `http://` для release; release-сборка без 
 
 Уже проверено (2026-12-24):
 
-- staging APK устанавливается и запускается на эмуляторе Android 15; вход в существующий аккаунт,
+- staging APK устанавливается и запускается на эмуляторе Android 15 (проверено на RF-стенде 194.226.121.192: fastembed RAG, backup/restore, reboot); вход в аккаунт,
   профиль без биллинга, история, удаление диалога тьютора (backend + UI) — см. `TESTING.md §11/§12`.
 - `aapt2 dump badging`: package `ru.examtutor.app` (release) / `.staging`; versionCode `10000`;
   versionName `1.0.0` / `1.0.0-staging`; label «ЭкзамТьютор»; permissions только INTERNET/
   ACCESS_NETWORK_STATE (+ AndroidX internal). `apksigner verify`: staging подписан debug-ключом;
   release APK без подписи; AAB `jar is unsigned`.
 - Release network config: cleartext=false; debug/staging разрешают HTTP только для
-  `185.37.228.128`/`10.0.2.2`/localhost.
+  `194.226.121.192`/`185.37.228.128`/`10.0.2.2`/localhost (release — только HTTPS).
 - Секреты: в `android/` нет DeepSeek/JWT/паролей; `local.properties` и keystore не коммитятся
   (кроме проектного debug.keystore, не секрета).
 

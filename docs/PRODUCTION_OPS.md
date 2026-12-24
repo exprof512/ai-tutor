@@ -3,7 +3,7 @@
 > **Статус:** production-конфигурация подготовлена и проверена только статически
 > (`docker compose config`, `bash -n`); **на реальной ВМ production НЕ запускался**, домен не куплен,
 > TLS-сертификат не выпущен, release-ключ подписи не создан. Текущий стенд
-> `185.37.228.128:80` — HTTP staging для внутреннего теста. Не считать этот документ отчётом о
+> `194.226.121.192:80` — HTTP staging для внутреннего теста (Ubuntu 26.04, 2 vCPU / 1.9 GiB RAM + 2 GiB swap, fastembed RAG; прежняя ВМ `185.37.228.128` очищена 2026-12-24). Не считать этот документ отчётом о
 > выполненных действиях: команды ниже — runbook для владельца после устранения блокеров.
 
 ## 1. Архитектура production
@@ -35,11 +35,11 @@ certbot (profile, не демон) ──> Let's Encrypt; сертификаты
 | Блокер | Почему | Что делать |
 |---|---|---|
 | Домен/DNS | Android release требует HTTPS; публиковать HTTP нельзя | Купить домен; A-запись; см. `DOMAIN_SETUP.md` |
-| 443 занят `amnezia-xray` | nginx не займёт 443 | Согласовать перенос/остановку xray или отдельную ВМ/IP |
+| 443 на новой ВМ свободен, но nginx/TLS не запускались | Нет домена/сертификата; staging занимает :80 | Выпустить сертификат и запустить prod overlay (см. `DOMAIN_SETUP.md`); старую ВМ с xray не трогать |
 | Release-ключ подписи | Без него APK/AAB не подписаны для магазинов; текущий ключ не менять | Создать/предоставить keystore по `STORE_PUBLICATION.md`; секреты — только в безопасном хранилище |
 | Юридическая проверка | Нет утверждённой политики/согласий/реквизитов оператора; 152-ФЗ, несовершеннолетние, DeepSeek, РКН | Владелец + юрист; черновики в `docs/*_DRAFT.md`, `PRIVACY_DATA_MAP.md` |
-| Ресурсы ВМ | 1 vCPU / ~1 ГБ RAM; fastembed + backend + nginx могут не помещаться | Оценить RAM/swap; при необходимости — отдельная ВМ/увеличение памяти или осознанный hash-RAG (теряет семантику) |
-| Реальная проверка backup/restore | На ВМ не выполнялись; восстановление destructive | Прогнать на копии/отдельном стенде до production |
+| Ресурсы ВМ | 2 vCPU / 1.9 GiB RAM + 2 GiB swap; fastembed RAG проверен на staging, но production добавит nginx/certbot и бэкапы | Следить за RAM/swap; при необходимости увеличить память; hash-RAG только осознанно (теряет семантику) |
+| Реальная проверка backup/restore | На RF staging (base compose) backup/restore **проверены** 2026-12-24; production-overlay/volumes — нет | Для production прогнать отдельно на копии/отдельном стенде; offsite-бэкап не настроен |
 | RuStore/Google Play | Нет аккаунтов, privacy URL, подписанного AAB | После домена/ключа/юр. готовности; см. `STORE_PUBLICATION.md` |
 
 ## 3. Подготовка и первый деплой
@@ -61,7 +61,7 @@ $DC config --quiet
 $DC config --format json | python3 -c '...'   # убедиться: ports только у nginx (80/443)
 
 # 3) первый сертификат — ДО запуска production nginx (см. DOMAIN_SETUP.md)
-#    остановить staging на :80 (без -v!) и решить конфликт :443 с amnezia-xray
+#    остановить staging на :80 (без -v!) — сейчас там base-compose стенд 194.226.121.192; 443 свободен
 $DC --profile certbot run --rm --service-ports certbot certonly --standalone \
     -d "$DOMAIN" --email "<EMAIL>" --agree-tos --no-eff-email
 
@@ -125,9 +125,10 @@ curl -fsS https://$DOMAIN/readyz
 Логи: `/var/log/exam-tutor/*.log`; ротация — logrotate (вручную/добавить конфиг; в 1.0 не
 установлена автоматически). Docker-логи ротируются compose (`json-file`, 10m×3).
 
-**Важно:** до фактического запуска backup/restore на копии и проверки восстановления нельзя
-называть резервное копирование готовым. Скрипты проверены `bash -n` (2026-12-24); restore на живой
-БД не выполнялся.
+**Проверено на RF staging (base compose, ВМ `194.226.121.192`, 2026-12-24):** backup с проверкой
+SHA-256 и восстановление БД через `restore.sh --confirm`; safety backup создан, backend перезапущен,
+`/readyz` 200 (см. `RF_VM_DEPLOYMENT.md` §5). Для production-overlay/отдельных volumes и
+`--with-uploads` восстановление ещё не проверялось; offsite-бэкап не настроен.
 
 ## 6. Восстановление из бэкапа (DESTRUCTIVE)
 
@@ -174,8 +175,9 @@ curl -fsS https://$DOMAIN/readyz
 - [ ] `ss -lntp`: наружу только 80/443; Postgres/Redis/Qdrant/backend не опубликованы.
 - [ ] TLS-сертификат валиден, автопродление проверено; HTTP→HTTPS редирект.
 - [ ] `/api/v1/billing/*` и админ-биллинг → 403 `billing_disabled`; mock-платежи не работают.
-- [ ] Backup/restore проверены на копии; бэкапы защищены (root 600/700), offsite настроен;
-      retention согласован; восстановление задокументировано и проверено.
+- [ ] Backup/restore **production** проверены на копии (staging RF — проверено 2026-12-24);
+      бэкапы защищены (root 600/700); offsite настроен; retention согласован; восстановление
+      задокументировано и проверено.
 - [ ] Мониторинг `/readyz` извне + healthcheck в cron; алерты настроены; логи не содержат секретов.
 - [ ] Юридические документы утверждены, реквизиты оператора заполнены; согласия/возрастной gate —
       см. `PRIVACY_DATA_MAP.md` (в 1.0 не реализованы — блокер); уведомление РКН/локализация/DPA
@@ -187,9 +189,11 @@ curl -fsS https://$DOMAIN/readyz
 
 ## 9. Отличия от текущего staging
 
-- Staging: `185.37.228.128`, HTTP :80, `APP_ENV=development`, hash-RAG, `BILLING_ENABLED` нужно
-  явно выставить `false` (после обновления), нет TLS/бэкапов/мониторинга; используется для
-  внутренних тестов и staging-APK.
+- Staging (с 2026-12-24): `194.226.121.192`, HTTP :80, `APP_ENV=staging`, fastembed-RAG (52 чанка),
+  `BILLING_ENABLED=false`, 2 vCPU / 1.9 GiB + 2 GiB swap, бэкапы/cron/healthcheck/ufw/fail2ban
+  настроены, restore проверен, перезагрузка проверена; нет TLS/домена/offsite/внешних алертов;
+  используется для внутренних тестов и staging-APK. Прежняя ВМ `185.37.228.128` очищена
+  (остался только сторонний xray). Подробно — [`RF_VM_DEPLOYMENT.md`](RF_VM_DEPLOYMENT.md).
 - Production: отдельный project/volumes, HTTPS-домен, nginx, fastembed (или осознанный выбор),
   `APP_ENV=production`, `BILLING_ENABLED=false`, backup/cron. Не смешивать данные staging и prod.
 
@@ -198,6 +202,7 @@ curl -fsS https://$DOMAIN/readyz
 - [`DOMAIN_SETUP.md`](DOMAIN_SETUP.md) — DNS, Let's Encrypt, переключение Android.
 - [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) — приёмка.
 - [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) — что ещё не сделано.
-- [`VM_DEPLOYMENT.md`](VM_DEPLOYMENT.md) — текущий staging.
+- [`RF_VM_DEPLOYMENT.md`](RF_VM_DEPLOYMENT.md) — текущий staging в РФ (194.226.121.192).
+- [`VM_DEPLOYMENT.md`](VM_DEPLOYMENT.md) — исторический стенд 185.37.228.128 (очищен 2026-12-24).
 - [`../infrastructure/nginx/README.md`](../infrastructure/nginx/README.md) — nginx.
 - [`../scripts/release/`](../scripts/release/) — backup/restore/healthcheck/cron.

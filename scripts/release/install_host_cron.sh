@@ -153,6 +153,18 @@ if [[ -n "$HEALTHCHECK_RESOLVE" ]]; then
     health_prefix+=" HEALTHCHECK_RESOLVE=$(shq "$HEALTHCHECK_RESOLVE")"
 fi
 
+# Для staging без prod-overlay (base compose) в cron нужно явно передать пустой
+# COMPOSE_OVERLAY (иначе backup.sh возьмёт docker-compose.prod.yml), а при
+# нестандартном env-файле — BACKUP_ENV_FILES. В production эти переменные не
+# задаются и строка backup остаётся прежней (prod overlay по умолчанию).
+backup_prefix="BACKUP_DIR=$(shq "$BACKUP_DIR") ENV_FILE=$(shq "$ENV_FILE")"
+if [[ -n "${COMPOSE_OVERLAY+x}" ]]; then
+    backup_prefix+=" COMPOSE_OVERLAY=$(shq "$COMPOSE_OVERLAY")"
+fi
+if [[ -n "${BACKUP_ENV_FILES:-}" ]]; then
+    backup_prefix+=" BACKUP_ENV_FILES=$(shq "$BACKUP_ENV_FILES")"
+fi
+
 render_cron() {
     cat <<EOF
 # ExamTutor host cron — сгенерировано scripts/release/install_host_cron.sh.
@@ -163,7 +175,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MAILTO=""
 
 # Ежедневный backup: PostgreSQL dump + uploads + .env, retention 14 дней (backup.sh).
-${BACKUP_SCHEDULE} root BACKUP_DIR=$(shq "$BACKUP_DIR") ENV_FILE=$(shq "$ENV_FILE") bash $(shq "$BACKUP_SCRIPT") >> $(shq "$LOG_DIR/backup.log") 2>&1
+${BACKUP_SCHEDULE} root ${backup_prefix} bash $(shq "$BACKUP_SCRIPT") >> $(shq "$LOG_DIR/backup.log") 2>&1
 
 # Healthcheck /healthz + /readyz (curl следует редиректу на https). Exit!=0 при сбое.
 ${HEALTH_SCHEDULE} root ${health_prefix} bash $(shq "$HEALTH_SCRIPT") >> $(shq "$LOG_DIR/healthcheck.log") 2>&1

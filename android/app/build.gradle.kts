@@ -107,11 +107,6 @@ android {
             }
             // Release: никакого HTTP. URL обязателен для публикуемой сборки;
             // пустой URL допустим только как «configuration pending» build-check.
-            if (configuredApiBaseUrl.isNotEmpty() && !configuredApiBaseUrl.startsWith("https://")) {
-                throw GradleException(
-                    "Release API_BASE_URL должен начинаться с https:// (получено: $configuredApiBaseUrl).",
-                )
-            }
             if (configuredApiBaseUrl.isEmpty()) {
                 logger.warn(
                     "exam-tutor: release собран без API_BASE_URL — это НЕ публикуемый артефакт; " +
@@ -144,6 +139,17 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// HTTPS-проверка только для задач release-варианта: staging/debug по HTTP-IP
+// внутреннего стенда должны собираться с тем же -Pexamtutor.apiBaseUrl.
+gradle.taskGraph.whenReady {
+    val includesRelease = allTasks.any { it.name.contains("Release") }
+    if (includesRelease && configuredApiBaseUrl.isNotEmpty() && !configuredApiBaseUrl.startsWith("https://")) {
+        throw GradleException(
+            "Release API_BASE_URL должен начинаться с https:// (получено: $configuredApiBaseUrl).",
+        )
     }
 }
 

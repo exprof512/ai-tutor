@@ -18,16 +18,23 @@ ExamTutor — Android-приложение + FastAPI backend для школьн
 
 > Главный принцип: тьютор задаёт наводящие вопросы и даёт **одну подсказку за раз**. Готовый ответ и подробный разбор появляются только после того, как ученик попробовал сам (порог — 3 содержательные попытки). Эталоны ответов хранятся в проверенном контенте и не отдаются модели как истина в последней инстанции. Прогноз экзаменационного балла не показывается, пока данных недостаточно.
 
-## Тестовый стенд для проверки с телефона (VM, 2026-12-23)
+## Рабочий стенд Release 1.0 на ВМ в РФ (194.226.121.192, 2026-12-24)
 
-Бэкенд развёрнут на ВМ пользователя `185.37.228.128` (Docker Compose: PostgreSQL 16 + Redis + Qdrant + backend, live DeepSeek):
+Проект полностью развёрнут и работает на ВМ в РФ: `root@194.226.121.192`, каталог `/opt/exam-tutor`.
+Ubuntu 26.04, 2 vCPU, 1.9 GiB RAM + 2 GiB swap; установлены Docker 29.1.3, Compose 2.40.3, cron,
+fail2ban, ufw (22/80/443); стек: PostgreSQL 16 + Redis 7 + Qdrant + FastAPI backend (порт 80),
+**fastembed RAG** (6 документов / 52 чанка) и боевой DeepSeek; `APP_ENV=staging`,
+`BILLING_ENABLED=false`. Проверены перезагрузка ВМ, автозапуск контейнеров, backup и restore.
+Подробно — [`docs/RF_VM_DEPLOYMENT.md`](docs/RF_VM_DEPLOYMENT.md).
 
-- **API:** `http://185.37.228.128/api/v1/` · `/healthz` · `/readyz` (DB/Redis/Qdrant/AI = true) · Swagger `/docs`
-- **Админ-панель:** `http://185.37.228.128/admin/` (email `admin@examtutor.local`; пароль — в `/opt/exam-tutor/.env.docker` на ВМ: `ssh root@185.37.228.128 'grep ^ADMIN_PASSWORD= /opt/exam-tutor/.env.docker'`)
-- **APK для внутреннего теста (staging, Release 1.0):** `http://185.37.228.128/admin/assets/ekzamtutor-1.0.0-staging.apk` (21 427 570 байт, SHA-256 `3847A15C…F24C1`) — debug-подпись, applicationId `ru.examtutor.app.staging`, `API_BASE_URL=http://185.37.228.128/api/v1/`, **не для магазинов**. Для физического телефона: скачайте/установите этот файл; старые `Examtutor-phone.apk`/`Examtutor-debug.apk` удалены из раздачи (устаревший бренд/код). Release APK/AAB без подписи/домена — см. [STORE_PUBLICATION](docs/STORE_PUBLICATION.md).
-- Проверено через публичный URL: `smoke_e2e.py` → ALL PASS; `smoke_e2e_v2.py` → ALL PASS (v2); вход phone-APK на эмуляторе под тестовым пользователем → Home/план загрузились с ВМ. Подробности, эксплуатация и ограничения — [docs/VM_DEPLOYMENT.md](docs/VM_DEPLOYMENT.md).
+- **API:** `http://194.226.121.192/api/v1/` · `/healthz` · `/readyz` (DB/Redis/Qdrant/AI = true) · Swagger `/docs` (staging; в production отключается)
+- **Админ-панель:** `http://194.226.121.192/admin/` — email `admin@examtutor.local`; пароль генерируется при развёртывании и лежит в `/opt/exam-tutor/.env` (root, 600): `ssh root@194.226.121.192 "grep '^ADMIN_PASSWORD=' /opt/exam-tutor/.env"`. Не публикуйте его.
+- **APK для внутреннего теста (staging, Release 1.0):** `http://194.226.121.192/admin/assets/ekzamtutor-1.0.0-staging.apk` — 21 427 570 байт, SHA-256 `126c899d…42c8fe`; debug-подпись, applicationId `ru.examtutor.app.staging`, `API_BASE_URL=http://194.226.121.192/api/v1/`. **Не для магазинов.** Исходник — `dist/ekzamtutor-1.0.0-staging.apk` (тот же SHA-256).
+- **Проверено:** `/healthz` `version=1.0.0`; RAG fastembed 52 чанка; `/billing/plans` и админ-plans → 403 `billing_disabled`; аудит 31 задания — 0 issues (live DeepSeek); регистрация/вход; staging APK на эмуляторе Android 15: онбординг → вход → Home → профиль без биллинга → история → удаление диалога тьютора с автообновлением; backup с проверкой SHA-256 и восстановление БД; reboot.
+- **Бэкапы:** `/var/backups/exam-tutor/` (daily cron 03:30 UTC; retention 14 дней; checksums; локально на ВМ, без offsite). Healthcheck — cron каждые 5 минут; логи `/var/log/exam-tutor/`.
+- **Старая ВМ `185.37.228.128` очищена 2026-12-24:** удалены все контейнеры/volumes/network/образы и `/opt/exam-tutor`; оставлен только сторонний `amnezia-xray`. Документ [`docs/VM_DEPLOYMENT.md`](docs/VM_DEPLOYMENT.md) — исторический (до очистки).
 
-> ⚠️ Стенд **тестовый**: HTTP без TLS (порт 80), mock-платежи, hash-эмбеддинги, debug APK, dev-данные. Не вводите реальные пароли/ПДн; после теста смените DeepSeek-ключ и admin-пароль. Host key ВМ отличался от прежней записи в `known_hosts` — новый ключ принят только в отдельный `data/ssh_known_hosts_vm` (см. VM_DEPLOYMENT §6).
+> ⚠️ Стенд **тестовый**: HTTP без TLS, debug APK, staging-данные; это **не production** и не повод публиковать приложение. Нет домена/HTTPS, release-ключа, юридической готовности и согласий. Не вводите реальные пароли/ПДн. Release APK/AAB без подписи — см. [`STORE_PUBLICATION.md`](docs/STORE_PUBLICATION.md); ограничения — [`KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md).
 
 ## Скриншоты (реальный APK на Android Emulator 15)
 

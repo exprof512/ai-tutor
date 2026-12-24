@@ -8,9 +8,11 @@
 > - **Production (ВМ + nginx + HTTPS + домен):** [`PRODUCTION_OPS.md`](PRODUCTION_OPS.md) и
 >   [`DOMAIN_SETUP.md`](DOMAIN_SETUP.md); файлы `docker-compose.prod.yml`,
 >   `.env.production.example`, `infrastructure/nginx/`, `scripts/release/`.
-> - **Staging на текущей ВМ (HTTP, IP):** [`VM_DEPLOYMENT.md`](VM_DEPLOYMENT.md); сейчас обновлён
->   до Release 1.0 (`APP_ENV=development`, `BILLING_ENABLED=false`, version 1.0.0). Это **не**
->   production: без TLS/домена/бэкапов/юр. готовности.
+> - **Staging на текущей ВМ в РФ (HTTP, IP):** [`RF_VM_DEPLOYMENT.md`](RF_VM_DEPLOYMENT.md)
+>   (`194.226.121.192`, `/opt/exam-tutor`; `APP_ENV=staging`, fastembed RAG, `BILLING_ENABLED=false`,
+>   backup/restore/cron/ufw/fail2ban; version 1.0.0). Это **не** production: без TLS/домена/юр.
+>   готовности. Прежняя ВМ `185.37.228.128` очищена — [`VM_DEPLOYMENT.md`](VM_DEPLOYMENT.md)
+>   исторический.
 > - **Android:** [`STORE_PUBLICATION.md`](STORE_PUBLICATION.md) — staging APK (debug-подпись,
 >   внутренний тест), release APK/AAB без подписи/URL (заблокированы до release-ключа и домена);
 >   единый `API_BASE_URL` (`-Pexamtutor.apiBaseUrl=https://<домен>/api/v1/`).

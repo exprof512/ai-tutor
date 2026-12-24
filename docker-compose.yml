@@ -150,6 +150,9 @@ services:
       GOOGLE_PLAY_WEBHOOK_SECRET: ${GOOGLE_PLAY_WEBHOOK_SECRET:-}
       VERIFIER_PROVIDER: ${VERIFIER_PROVIDER:-}
       VERIFIER_MODEL: ${VERIFIER_MODEL:-}
+      # В образе контент лежит в /app/content (не путать с путём на хосте);
+      # пустое значение CONTENT_DIR ломает seed — задаём контейнерный путь.
+      CONTENT_DIR: ${CONTENT_DIR:-/app/content}
       UPLOAD_DIR: /app/data/uploads
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
       SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}

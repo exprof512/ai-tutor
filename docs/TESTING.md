@@ -336,7 +336,7 @@ $env:EXAMTUTOR_BASE_URL='http://127.0.0.1:8000'; backend\.venv\Scripts\python.ex
 |---|---|---|
 | Backend pytest (финал) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q --basetemp=..\data\pytest_release_final`; `data/logs/pytest-release1-final.log` | **338 passed**, 0 failed (128.25 s) — включает `tests/test_release_1_0.py` (7 тестов free-mode/удаления/валидаторов) |
 | Android unit (domain) | `testDebugUnitTest`; `data/logs/android-release1-final-build2.log` | **29 passed** (0 failed) |
-| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-staging.apk` 21 427 570 Б, debug-подпись, `.staging`, SHA-256 `3847a15c…f24c1` |
+| Android staging APK | `:app:assembleStaging` | BUILD SUCCESSFUL; staging APK 21 427 570 Б, debug-подпись, `.staging`; сборка для прежней ВМ имела SHA-256 `3847a15c…f24c1`; после развёртывания RF-стенда заменена сборкой `126c899d…42c8fe` (см. §13) |
 | Release APK | `:app:assembleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.apk` 13 979 130 Б; `apksigner` — **не подписан** (ожидаемо) |
 | Release AAB | `:app:bundleRelease` (без URL/ключа) | BUILD SUCCESSFUL; `dist/ekzamtutor-1.0.0-release-unsigned.aab` 13 614 735 Б; `jarsigner` — **unsigned** |
 | Android lint (release) | `:app:lintRelease`; `data/logs/android-release1-lint.log`, `android/app/build/reports/lint-results-release.*` | BUILD SUCCESSFUL; **0 errors / 24 warnings**: GradleDependency 18, AndroidGradlePluginVersion 4, ObsoleteSdkInt 1, DataExtractionRules 1 |
@@ -391,3 +391,29 @@ quota-402 на живом HTTP; реальные устройства. Это о
 - **GO для внутреннего теста staging APK** на тестовых данных.
 - **NO-GO для публикации:** нет домена/HTTPS, release-ключа, production-запуска/бэкап-проверки,
   юридических документов/согласий/возрастного gate, публичных URL и аккаунтов магазинов.
+
+## 13. RF-стенд 194.226.121.192 — фактическая проверка (2026-12-24)
+
+Полный runbook — [`RF_VM_DEPLOYMENT.md`](RF_VM_DEPLOYMENT.md). Кратко:
+
+| Проверка | Результат |
+|---|---|
+| Доступ/ресурсы | `root@194.226.121.192`, Ubuntu 26.04.1 LTS, 2 vCPU, 1.9 GiB RAM + 2 GiB swap, 28 GiB; `/opt/exam-tutor`; root по ключу |
+| Установка | docker.io 29.1.3, docker-compose-v2 2.40.3, cron, fail2ban; ufw active (22/80/443); Docker/cron/fail2ban enabled; Docker log rotation; logrotate |
+| Стек | base `docker-compose.yml`: backend :80, postgres 16 (127.0.0.1:55433), qdrant (127.0.0.1:6334), redis internal; `APP_ENV=staging`, `BILLING_ENABLED=false`, `EMBEDDING_PROVIDER=fastembed`, live DeepSeek |
+| Seed/RAG | migrations 0003; seed: 1 subject, 2 exams, 15 topics, 31 tasks/answers/sources, 6 rag_documents, 52 rag_chunks; fastembed dim=384; Qdrant `exam_tutor_knowledge` points=52; admin создан |
+| Health | `/healthz` → `ok/ekzamtutor-api/1.0.0`; `/readyz` → database/redis/qdrant/ai_configured=true; публично с локальной машины |
+| Free/admin | `/api/v1/billing/plans`, `/api/v1/admin/plans`, `/api/v1/admin/subscriptions`, `/billing/subscription` → 403 `billing_disabled`; `/admin/` 200 «ЭкзамТьютор — Админ-панель»; `/api/v1/admin/auth/login` 200 |
+| Регистрация/вход | регистрация 201, `/users/me` 200, профиль/прогресс 200; вход в staging APK |
+| Аудит заданий | `qa/audit_tasks.py` → **31 задание, 0 issues** (`data/logs/task-audit-rf2.log`): live DeepSeek, 31+31 ответов, пограничные форматы, 4 open-response + 422-пробы |
+| Backup | `backup.sh` создал дампы; `sha256sum -c SHA256SUMS` — OK; env-копия mode 600, каталог 700; cron 03:30 UTC, `COMPOSE_OVERLAY=''` |
+| Restore | `restore.sh --backup 2026-12-24_130647 --confirm`: safety backup `130704`, DROP/CREATE, pg_restore, backend перезапущен; после fastembed-ingest `/readyz` 200 |
+| Перезагрузка | `reboot` → Docker/cron/fail2ban/ufw/swap active, контейнеры healthy, `/readyz` 200, данные/APK на месте |
+| APK | `dist/ekzamtutor-1.0.0-staging.apk` 21 427 570 Б, SHA-256 `126c899d…42c8fe`, URL API `http://194.226.121.192/api/v1/`, network config содержит новый IP; публичный URL → SHA совпал |
+| UI (эмулятор Android 15) | онбординг «ЭкзамТьютор» → вход `qa.rf2.lead@example.com` → Home (ОГЭ, профиль, план, «Продолжить занятие») → профиль «ЭкзамТьютор · 1.0.0» без биллинга → история (1 диалог) → удаление диалога → подтверждение → история автоматически пуста (1→0); скриншоты `qa/android/ext/rf2-01-profile.png`, `rf2-02-delete-dialog.png` |
+| Очистка 185.37.228.128 | `docker compose down -v --remove-orphans`, удалены `/opt/exam-tutor`, образ `exam-tutor-backend:local` и базовые образы; проверено: остался только `amnezia-xray` (443) + `/opt/amnezia`; 80 свободен; следов exam-tutor нет |
+
+**Найденные и исправленные при развёртывании проблемы:** inline-комментарии в `.env.example`
+(портили `CONTENT_DIR` и др. значения), пустой `CONTENT_DIR` перекрывал default, staging-сборка с
+HTTP-`-Pexamtutor.apiBaseUrl` упиралась в release-проверку HTTPS, cron backup для base compose не
+передавал `COMPOSE_OVERLAY=''`; подробности и внесённые правки — `RF_VM_DEPLOYMENT.md §7`.
