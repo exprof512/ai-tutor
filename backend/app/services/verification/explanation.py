@@ -52,7 +52,7 @@ _AI_NOTE = (
     "Текст сгенерирован AI и не подтверждён эталонным ответом; "
     "оценка качества объяснения ограничена и не является 100% проверкой."
 )
-_RAG_NOTE = "Объяснение опирается на проверенный учебный источник (RAG-корпус ExamTutor)."
+_RAG_NOTE = "Объяснение опирается на проверенный учебный источник (RAG-корпус ЭкзамТьютор)."
 _NOT_ASSESSED_NOTE = "Объяснение не оценивалось."
 
 _DEFAULT_CONFIDENCE: dict[str, float] = {
@@ -338,19 +338,19 @@ def curated_message_verification(
         method = "rag_source"
         default_confidence = 0.90
         default_sources = [
-            {"kind": "rag_source", "label": "Проверенный учебный источник ExamTutor (RAG)", "url": None}
+            {"kind": "rag_source", "label": "Проверенный учебный источник ЭкзамТьютор (RAG)", "url": None}
         ]
     elif kind == "solution":
         method = "reference_answer"
         default_confidence = REFERENCE_CONFIDENCE
         default_sources = [
-            {"kind": "reference_answer", "label": "Эталонное решение задания ExamTutor", "url": None}
+            {"kind": "reference_answer", "label": "Эталонное решение задания ЭкзамТьютор", "url": None}
         ]
     else:
         method = "rule_based"
         default_confidence = 0.90
         default_sources = [
-            {"kind": "task_content", "label": "Проверенный авторский контент задания ExamTutor", "url": None}
+            {"kind": "task_content", "label": "Проверенный авторский контент задания ЭкзамТьютор", "url": None}
         ]
     return build_message_verification(
         method,

@@ -223,7 +223,7 @@ fun ParentProfileScreen(
                                         Spacer(Modifier.height(6.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             PillTag(text = "Родитель", containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
-                                            PillTag(text = "ExamTutor")
+                                            PillTag(text = "ЭкзамТьютор")
                                         }
                                     }
                                 }
@@ -336,7 +336,7 @@ fun ParentProfileScreen(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "Если ответ тьютора кажется ошибочным, напиши в поддержку — выбери тему «Ошибка в ответе AI» и опиши, что не так. Мы не прикладываем историю диалога автоматически.",
+                                    text = "Если ответ тьютора кажется ошибочным, напиши в поддержку — выбери тему «Ошибка в ответе ИИ» и опиши, что не так. Мы не прикладываем историю диалога автоматически.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
                                 )

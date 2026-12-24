@@ -1,4 +1,4 @@
-"""SQLAlchemy-модели ExamTutor (единая точка импорта)."""
+"""SQLAlchemy-модели ЭкзамТьютор (единая точка импорта)."""
 
 from app.db.base import Base
 from app.models.ai_usage import AiUsageLog

@@ -32,11 +32,9 @@ object AppRoutes {
     const val SUPPORT = "support"
     const val SUPPORT_NEW = "support/new?category={category}&subject={subject}&task_id={taskId}&session_id={sessionId}"
     const val SUPPORT_TICKET = "support/ticket/{ticketId}"
-    const val BILLING = "billing"
 
     // Extension v2: parent cabinet.
     const val PARENT_HOME = "parent_home"
-    const val PARENT_BILLING = "parent_billing"
     const val PARENT_SUPPORT = "parent_support"
     const val PARENT_PROFILE = "parent_profile"
     const val PARENT_CHILD = "parent/child/{studentId}?tab={tab}"
@@ -76,7 +74,6 @@ enum class MainTab(val route: String, val label: String) {
 /** Bottom navigation tabs of the parent cabinet. */
 enum class ParentTab(val route: String, val label: String) {
     CHILDREN(AppRoutes.PARENT_HOME, "Дети"),
-    SUBSCRIPTION(AppRoutes.PARENT_BILLING, "Подписка"),
     SUPPORT(AppRoutes.PARENT_SUPPORT, "Поддержка"),
     PROFILE(AppRoutes.PARENT_PROFILE, "Профиль"),
 }

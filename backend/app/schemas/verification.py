@@ -62,7 +62,7 @@ STATUS_LABELS: dict[str, str] = {
     "programmatic": "Проверено программно",
     "rule_based": "Подтверждено учебным источником",
     "rag_source": "Подтверждено учебным источником",
-    "ai_review": "Оценено AI",
+    "ai_review": "Оценено ИИ",
     "manual_review": "Проверено экспертом",
     "unverified": "Требует дополнительной проверки",
 }

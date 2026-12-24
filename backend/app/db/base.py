@@ -61,7 +61,7 @@ JSONVariant = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Base(DeclarativeBase):
-    """Декларативная база ExamTutor."""
+    """Декларативная база ЭкзамТьютор."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 

@@ -44,9 +44,8 @@ FEEDBACK_CATEGORIES: dict[str, str] = {
 TICKET_CATEGORIES: dict[str, str] = {
     "improvement": "Улучшение",
     "bug": "Ошибка",
-    "ai_answer": "Жалоба на ответ AI",
+    "ai_answer": "Жалоба на ответ ИИ",
     "task_question": "Вопрос по заданию",
-    "payment": "Оплата и подписка",
     "technical": "Техническая проблема",
     "other": "Другое",
 }

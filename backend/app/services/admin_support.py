@@ -1026,7 +1026,7 @@ async def admin_list_ai_reports(
 async def admin_get_ai_report(db: AsyncSession, report_id: uuid.UUID) -> dict[str, Any]:
     report = await db.scalar(select(AiErrorReport).where(AiErrorReport.id == report_id))
     if report is None:
-        raise not_found("ai_report_not_found", "Жалоба на ответ AI не найдена.")
+        raise not_found("ai_report_not_found", "Жалоба на ответ ИИ не найдена.")
     user = await db.scalar(select(User).where(User.id == report.user_id))
     data = _admin_ai_report_dict(report, user, include_user=True)
     ticket_brief: dict[str, Any] | None = None
@@ -1066,7 +1066,7 @@ async def admin_update_ai_report(
 ) -> dict[str, Any]:
     report = await db.scalar(select(AiErrorReport).where(AiErrorReport.id == report_id))
     if report is None:
-        raise not_found("ai_report_not_found", "Жалоба на ответ AI не найдена.")
+        raise not_found("ai_report_not_found", "Жалоба на ответ ИИ не найдена.")
     old_status = report.status
     report.status = payload.status
     if "admin_note" in payload.model_fields_set:

@@ -28,9 +28,9 @@ from app.db.session import dispose_engine
 logger = get_logger("exam_tutor.app")
 
 API_DESCRIPTION = """
-ExamTutor — подготовка к ОГЭ/ЕГЭ по математике: каталог проверенных заданий,
+ЭкзамТьютор — подготовка к ОГЭ/ЕГЭ по математике: каталог проверенных заданий,
 детерминированная проверка ответов, адаптивная диагностика, индивидуальный
-план, AI-тьютор с опорой на официальные материалы ФИПИ и прогресс с
+план, ИИ-тьютор с опорой на официальные материалы ФИПИ и прогресс с
 индикатором готовности (не прогнозом балла).
 
 * Все ошибки — в едином формате `{"error": {"code", "message", "details"?}}`.
@@ -47,7 +47,7 @@ OPENAPI_TAGS = [
     {"name": "diagnostics", "description": "Адаптивная диагностика: 10 вопросов, 900 секунд."},
     {"name": "study-plan", "description": "Индивидуальный план и его обновление."},
     {"name": "progress", "description": "Статистика и индикатор готовности с gating."},
-    {"name": "AI Tutor", "description": "AI-тьютор (learning/practice); в exam — только попытки."},
+    {"name": "AI Tutor", "description": "ИИ-тьютор (learning/practice); в exam — только попытки."},
     {"name": "RAG", "description": "Поиск по официальным материалам ФИПИ (служебный маршрут)."},
     {"name": "health", "description": "Liveness/readiness."},
 ]
@@ -80,21 +80,24 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.exception("startup_seed_failed", extra={"event": "startup_seed_failed", "error": type(exc).__name__})
     # Extension v2: сверка подписок при старте (продления mock/истечения).
     # Best-effort: ошибка не должна мешать запуску API.
-    try:
-        from app.db.session import async_session_factory
-        from app.services.billing import reconcile_due_subscriptions
+    if settings.billing_enabled:
+        try:
+            from app.db.session import async_session_factory
+            from app.services.billing import reconcile_due_subscriptions
 
-        async with async_session_factory() as reconcile_session:
-            reconcile_summary = await reconcile_due_subscriptions(reconcile_session)
-        logger.info(
-            "billing_reconcile_done",
-            extra={"event": "billing_reconcile_done", "summary": str(reconcile_summary)[:300]},
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(
-            "billing_reconcile_failed",
-            extra={"event": "billing_reconcile_failed", "error": type(exc).__name__},
-        )
+            async with async_session_factory() as reconcile_session:
+                reconcile_summary = await reconcile_due_subscriptions(reconcile_session)
+            logger.info(
+                "billing_reconcile_done",
+                extra={"event": "billing_reconcile_done", "summary": str(reconcile_summary)[:300]},
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "billing_reconcile_failed",
+                extra={"event": "billing_reconcile_failed", "error": type(exc).__name__},
+            )
+    else:
+        logger.info("billing_disabled", extra={"event": "billing_disabled", "mode": "free_release"})
     try:
         yield
     finally:
@@ -181,15 +184,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings.log_level, json_logs=settings.log_json)
 
     app = FastAPI(
-        title="ExamTutor API",
+        title="ЭкзамТьютор API",
         description=API_DESCRIPTION,
         version=settings.app_version,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
         openapi_tags=OPENAPI_TAGS,
         lifespan=_lifespan,
-        contact={"name": "ExamTutor"},
+        contact={"name": "ЭкзамТьютор"},
         license_info={"name": "Proprietary"},
     )
     app.state.settings = settings
@@ -216,6 +219,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     _register_exception_handlers(app)
+
+    # Release 1.0: в бесплатном режиме платёжные/подписочные API недоступны.
+    @app.middleware("http")
+    async def _billing_disabled_guard(request: Request, call_next: Any):
+        if not settings.billing_enabled:
+            path = request.url.path.rstrip("/")
+            billing_prefix = settings.api_v1_prefix.rstrip("/") + "/billing"
+            admin_prefix = settings.api_v1_prefix.rstrip("/") + "/admin"
+            blocked = path == billing_prefix or path.startswith(billing_prefix + "/")
+            blocked = blocked or path in {
+                admin_prefix + "/plans",
+                admin_prefix + "/subscriptions",
+                admin_prefix + "/billing/reconcile",
+            } or path.startswith(admin_prefix + "/plans/") or path.startswith(admin_prefix + "/subscriptions/")
+            if blocked:
+                return JSONResponse(
+                    status_code=403,
+                    content=error_envelope(
+                        "billing_disabled",
+                        "Платежи и подписки отключены: «ЭкзамТьютор» сейчас полностью бесплатный.",
+                    ),
+                )
+        return await call_next(request)
 
     app.include_router(health_router)
     app.include_router(api_router, prefix=settings.api_v1_prefix)

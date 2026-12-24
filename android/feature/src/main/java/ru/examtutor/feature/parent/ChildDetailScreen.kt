@@ -1463,7 +1463,7 @@ private fun ReportTab(state: ChildDetailUiState, vm: ChildDetailViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "ОТЧЁТ ДЛЯ РОДИТЕЛЯ", style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.weight(1f))
                             StatusPill(
-                                text = if (r.extended) "Расширенный · Family" else "Базовый",
+                                text = if (r.extended) "Расширенный" else "Базовый",
                                 tone = if (r.extended) StatusTone.SUCCESS else StatusTone.NEUTRAL,
                             )
                         }
@@ -1481,7 +1481,7 @@ private fun ReportTab(state: ChildDetailUiState, vm: ChildDetailViewModel) {
                         if (!r.extended) {
                             Spacer(Modifier.height(8.dp))
                             NoticeBanner(
-                                text = "Это базовый отчёт. Сравнение периодов, динамика и расширенные семейные отчёты доступны на тарифе Family.",
+                                text = "Это базовый отчёт. Расширенный отчёт с динамикой и сравнением периодов сейчас недоступен.",
                                 tone = NoticeTone.INFO,
                             )
                         }

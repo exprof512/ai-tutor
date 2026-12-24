@@ -455,10 +455,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.reviewsTab(
 ) {
     item(key = "review-form") {
         ExamCard(modifier = Modifier.fillMaxWidth()) {
-            Text(text = "ОЦЕНИТЬ EXAMTUTOR", style = MaterialTheme.typography.labelSmall, color = ExamTheme.colors.muted)
+            Text(text = "ОЦЕНИТЬ «ЭКЗАМТЬЮТОР»", style = MaterialTheme.typography.labelSmall, color = ExamTheme.colors.muted)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Как тебе учиться с ExamTutor?",
+                text = "Как тебе учиться с «ЭкзамТьютором»?",
                 style = MaterialTheme.typography.titleMedium,
                 color = ExamTheme.colors.onSurface,
             )
@@ -573,7 +573,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedbackTab(
             Text(text = "ИДЕЯ ИЛИ ПРОБЛЕМА", style = MaterialTheme.typography.labelSmall, color = ExamTheme.colors.muted)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Что улучшить в ExamTutor?",
+                text = "Что улучшить в «ЭкзамТьюторе»?",
                 style = MaterialTheme.typography.titleMedium,
                 color = ExamTheme.colors.onSurface,
             )

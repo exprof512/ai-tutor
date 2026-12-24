@@ -7,6 +7,40 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Единый параметр адреса API для всех вариантов:
+//   -Pexamtutor.apiBaseUrl=https://api.example.ru/api/v1/  или  EXAMTUTOR_API_BASE_URL
+// В release допускается только HTTPS. Пустой URL в release — «конфигурация
+// ожидает домен»: сборка проходит, приложение показывает понятную ошибку
+// «Сервер не настроен» и не обращается к сети (см. AppModule).
+val configuredApiBaseUrl: String =
+    ((project.findProperty("examtutor.apiBaseUrl") as String?) ?: System.getenv("EXAMTUTOR_API_BASE_URL") ?: "")
+        .trim()
+
+fun apiUrlForVariant(default: String = ""): String {
+    val value = configuredApiBaseUrl.ifEmpty { default }
+    if (value.isNotEmpty() && !value.endsWith("/")) return "$value/"
+    return value
+}
+
+fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val releaseStoreFile: String? =
+    System.getenv("EXAMTUTOR_RELEASE_STORE_FILE")
+        ?: (project.findProperty("examtutor.release.storeFile") as String?)
+val releaseStorePassword: String? =
+    System.getenv("EXAMTUTOR_RELEASE_STORE_PASSWORD")
+        ?: (project.findProperty("examtutor.release.storePassword") as String?)
+val releaseKeyAlias: String? =
+    System.getenv("EXAMTUTOR_RELEASE_KEY_ALIAS")
+        ?: (project.findProperty("examtutor.release.keyAlias") as String?)
+val releaseKeyPassword: String? =
+    System.getenv("EXAMTUTOR_RELEASE_KEY_PASSWORD")
+        ?: (project.findProperty("examtutor.release.keyPassword") as String?)
+val releaseSigningReady: Boolean =
+    !releaseStoreFile.isNullOrBlank() && file(releaseStoreFile).isFile &&
+        !releaseStorePassword.isNullOrEmpty() && !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrEmpty()
+
 android {
     namespace = "ru.examtutor.app"
     compileSdk = 35
@@ -15,13 +49,9 @@ android {
         applicationId = "ru.examtutor.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // Release 1.0.0. versionCode выше всех внутренних сборок (ранее 1).
+        versionCode = 10000
         versionName = "1.0.0"
-
-        // Emulator -> host machine. Override with -Pexamtutor.apiBaseUrl=https://host/api/v1/
-        val apiBaseUrl = (project.findProperty("examtutor.apiBaseUrl") as String?)
-            ?: "http://10.0.2.2:8000/api/v1/"
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     signingConfigs {
@@ -33,15 +63,62 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseSigningReady) {
+            create("release") {
+                // Секреты приходят из переменных окружения / ~/.gradle/gradle.properties,
+                // НЕ из репозитория. См. docs/STORE_PUBLICATION.md и scripts/release/.
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                quoted(apiUrlForVariant("http://10.0.2.2:8000/api/v1/")),
+            )
+        }
+        // Внутренняя staging-сборка: только для теста на ВМ по HTTP-IP,
+        // подписывается debug-ключом и НЕ предназначена для магазинов.
+        create("staging") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                quoted(apiUrlForVariant("http://185.37.228.128/api/v1/")),
+            )
         }
         release {
             isMinifyEnabled = false
+            isDebuggable = false
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // Release: никакого HTTP. URL обязателен для публикуемой сборки;
+            // пустой URL допустим только как «configuration pending» build-check.
+            if (configuredApiBaseUrl.isNotEmpty() && !configuredApiBaseUrl.startsWith("https://")) {
+                throw GradleException(
+                    "Release API_BASE_URL должен начинаться с https:// (получено: $configuredApiBaseUrl).",
+                )
+            }
+            if (configuredApiBaseUrl.isEmpty()) {
+                logger.warn(
+                    "exam-tutor: release собран без API_BASE_URL — это НЕ публикуемый артефакт; " +
+                        "укажите -Pexamtutor.apiBaseUrl=https://<домен>/api/v1/ после покупки домена.",
+                )
+            }
+            buildConfigField("String", "API_BASE_URL", quoted(apiUrlForVariant("")))
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

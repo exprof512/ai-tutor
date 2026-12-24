@@ -20,7 +20,7 @@ class AIError(Exception):
 
     def __init__(
         self,
-        message: str = "AI-сервис временно недоступен.",
+        message: str = "ИИ-сервис временно недоступен.",
         *,
         code: str | None = None,
         http_status: int | None = None,

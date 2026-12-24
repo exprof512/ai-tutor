@@ -1,4 +1,4 @@
-"""Pure domain algorithms for ExamTutor.
+"""Pure domain algorithms for ЭкзамТьютор.
 
 Lightweight, framework-free helpers: answer checking, adaptive diagnostic
 selection, mastery/readiness scoring and study-plan drafting.  Nothing in this

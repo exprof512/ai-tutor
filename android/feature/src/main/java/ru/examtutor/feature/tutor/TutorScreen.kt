@@ -270,7 +270,7 @@ fun TutorScreen(
             .imePadding(),
     ) {
         EtTopBar(
-            title = "AI-тьютор",
+            title = "ИИ-тьютор",
             subtitle = session?.let { "${it.mode.label} · ${it.task?.topic?.title ?: "Математика"}" },
             onBack = onBack,
         )

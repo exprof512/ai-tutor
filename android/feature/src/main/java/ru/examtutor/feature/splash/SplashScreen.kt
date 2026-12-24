@@ -131,7 +131,7 @@ fun SplashScreen(
                 )
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text = "ExamTutor",
+                    text = "ЭкзамТьютор",
                     color = Color.White,
                     fontSize = 42.sp,
                     lineHeight = 48.sp,
@@ -140,7 +140,7 @@ fun SplashScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Не ответ, а умение решать",
+                    text = "подготовка к ОГЭ и ЕГЭ",
                     color = Color(0xFFFFE8D6),
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
@@ -159,7 +159,7 @@ fun SplashScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "AI-репетитор по математике\nдля ОГЭ и ЕГЭ",
+                    text = "ИИ-репетитор по математике\nдля ОГЭ и ЕГЭ",
                     color = Color(0xFFD9D6FF),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,

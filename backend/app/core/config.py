@@ -1,4 +1,4 @@
-"""Конфигурация ExamTutor backend.
+"""Конфигурация ЭкзамТьютор backend.
 
 Единый источник настроек — переменные окружения и ``.env`` (корень репозитория
 и ``backend/.env``). Переменные окружения имеют приоритет над файлами.
@@ -23,6 +23,7 @@ ROOT_DIR = BACKEND_DIR.parent
 # Значение используется ТОЛЬКО в development/test. В production запрещено.
 DEV_JWT_SECRET = "exam-tutor-dev-insecure-secret-change-me-32bytes"
 DEV_ENVS = {"development", "dev", "local", "test", "testing", "ci"}
+STAGING_ENVS = {"staging", "stage"}
 PRODUCTION_ENVS = {"production", "prod"}
 
 
@@ -39,8 +40,8 @@ class Settings(BaseSettings):
 
     # --- Приложение ---
     app_env: str = "development"
-    app_name: str = "exam-tutor-api"
-    app_version: str = "0.1.0"
+    app_name: str = "ekzamtutor-api"
+    app_version: str = "1.0.0"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
     log_json: bool = True
@@ -72,6 +73,20 @@ class Settings(BaseSettings):
     rate_limit_auth_per_minute: int = Field(default=240, ge=1, le=1_000_000)
     ai_rate_limit_per_minute: int = Field(default=12, ge=1, le=10_000)
     max_body_bytes: int = Field(default=1024 * 1024, ge=1024)
+
+    # --- Release 1.0: бесплатный режим / будущая монетизация -----------------
+    # BILLING_ENABLED=false — платежи и подписки полностью отключены; все
+    # пользователи получают бесплатный доступ с лимитами ниже. Архитектура
+    # тарифов/платежей сохраняется в коде для будущего включения.
+    billing_enabled: bool = True
+    free_ai_messages_per_day: int = Field(default=30, ge=1, le=100_000)
+    free_ai_messages_per_month: int = Field(default=600, ge=1, le=1_000_000)
+    free_diagnostics_per_month: int = Field(default=10, ge=1, le=10_000)
+    free_catalog_attempts_per_day: int = Field(default=200, ge=1, le=100_000)
+    free_max_children: int = Field(default=5, ge=1, le=100)
+    # 3650 дней — практический «без лимита» для истории в бесплатном релизе.
+    free_history_days: int = Field(default=3650, ge=1, le=36_500)
+    free_ai_cost_per_day_usd: float = Field(default=0.15, ge=0.0, le=1_000.0)
 
     # --- Seed ---
     seed_on_startup: bool = False
@@ -147,14 +162,27 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_security(self) -> "Settings":
-        if self.is_production:
+        non_dev = self.app_env in PRODUCTION_ENVS or self.app_env in STAGING_ENVS
+        # В staging/production бесплатный режим — значение по умолчанию; явное
+        # BILLING_ENABLED=true — только осознанное будущее решение.
+        if non_dev and "billing_enabled" not in self.model_fields_set:
+            self.billing_enabled = False
+        if self.is_production or self.is_staging:
             explicit = self.jwt_secret or self.secret_key
             if not explicit or explicit == DEV_JWT_SECRET or len(explicit) < 32:
                 raise ValueError(
-                    "В production требуется явный JWT_SECRET (или SECRET_KEY) длиной не менее 32 символов."
+                    "В production/staging требуется явный JWT_SECRET (или SECRET_KEY) длиной не менее 32 символов."
                 )
             if "*" in self.cors_origins_list:
-                raise ValueError("В production CORS_ORIGINS не может быть '*'.")
+                raise ValueError("В production/staging CORS_ORIGINS не может быть '*'.")
+            if self.ai_provider == "scripted":
+                raise ValueError(
+                    "AI_PROVIDER=scripted запрещён в staging/production: используйте deepseek или тестовый APP_ENV."
+                )
+            if self.ai_provider == "deepseek" and not self.deepseek_api_key.strip():
+                raise ValueError(
+                    "В staging/production для AI_PROVIDER=deepseek требуется DEEPSEEK_API_KEY."
+                )
         if self.app_env in {"test", "testing"}:
             # Тестовое окружение не должно случайно подключаться к боевой БД.
             pass
@@ -166,6 +194,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env in PRODUCTION_ENVS
+
+    @property
+    def is_staging(self) -> bool:
+        return self.app_env in STAGING_ENVS
 
     @property
     def is_test(self) -> bool:
@@ -222,6 +254,7 @@ class Settings(BaseSettings):
             "app_version": self.app_version,
             "ai_provider": self.ai_provider,
             "ai_configured": self.ai_configured,
+            "billing_enabled": self.billing_enabled,
             "embedding_provider": self.embedding_provider,
             "database_driver": self.database_url.split(":", 1)[0],
             "redis_configured": self.redis_configured,

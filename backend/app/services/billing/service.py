@@ -34,6 +34,7 @@ from app.services.billing.entitlements import (
     EntitlementService,
     sync_entitlement_snapshots,
 )
+from app.core.config import get_settings
 from app.services.billing.errors import (
     BillingError,
     billing_not_configured,
@@ -352,6 +353,12 @@ class BillingService:
         Исключения: 404 ``plan_not_found``; 422 ``plan_not_purchasable``/``plan_inactive``/
         ``product_not_configured``; 409 ``subscription_exists``.
         """
+        if not get_settings().billing_enabled:
+            raise BillingError(
+                "billing_disabled",
+                "Платежи и подписки отключены: «ЭкзамТьютор» сейчас полностью бесплатный.",
+                403,
+            )
         moment = _now(now)
         code = str(plan_code or "").strip().lower()
         plan = await get_plan(self.db, code)
@@ -1658,6 +1665,8 @@ async def reconcile_due_subscriptions(
     mock_renew: bool = True,
 ) -> dict[str, Any]:
     """Сверить/продлить/истечь подписки (для cron/startup/админки)."""
+    if not get_settings().billing_enabled:
+        return {"skipped": True, "reason": "billing_disabled"}
     return await BillingService(db).reconcile_due_subscriptions(now=now, mock_renew=mock_renew)
 
 

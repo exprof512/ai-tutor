@@ -45,7 +45,7 @@ object VerificationText {
         "reference_answer" -> "Проверено по эталонному ответу"
         "programmatic" -> "Проверено программно"
         "rule_based", "rag_source" -> "Подтверждено учебным источником"
-        "ai_review" -> "Оценено AI"
+        "ai_review" -> "Оценено ИИ"
         "manual_review" -> "Проверено экспертом"
         "unverified" -> "Требует дополнительной проверки"
         else -> "Проверка ответа"
@@ -714,9 +714,8 @@ object SupportLabels {
     val ticketCategoryFallback = listOf(
         SupportOption("improvement", "Улучшение"),
         SupportOption("bug", "Ошибка в приложении"),
-        SupportOption("ai_answer", "Ошибка в ответе AI"),
+        SupportOption("ai_answer", "Ошибка в ответе ИИ"),
         SupportOption("task_question", "Вопрос по заданию"),
-        SupportOption("payment", "Оплата и подписка"),
         SupportOption("technical", "Техническая проблема"),
         SupportOption("other", "Другое"),
     )
@@ -731,7 +730,7 @@ object SupportLabels {
     fun ticketCategory(value: String): String = when (value) {
         "improvement" -> "Улучшение"
         "bug" -> "Ошибка в приложении"
-        "ai_answer" -> "Ошибка в ответе AI"
+        "ai_answer" -> "Ошибка в ответе ИИ"
         "task_question" -> "Вопрос по заданию"
         "payment" -> "Оплата и подписка"
         "technical" -> "Техническая проблема"
@@ -982,7 +981,7 @@ object BillingText {
         "priority_support" -> "Приоритетная поддержка"
         "family_reports" -> "Семейные отчёты"
         "all_subjects" -> "Все предметы"
-        "full_ai_tutor" -> "Полный доступ к AI-тьютору"
+        "full_ai_tutor" -> "Полный доступ к ИИ-тьютору"
         else -> key
     }
 

@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Interceptor
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -15,6 +16,7 @@ import ru.examtutor.data.local.TokenStorage
 import ru.examtutor.data.remote.AuthApi
 import ru.examtutor.data.remote.AuthInterceptor
 import ru.examtutor.data.remote.ExamTutorApi
+import ru.examtutor.data.remote.ServerNotConfiguredException
 import ru.examtutor.data.remote.TokenAuthenticator
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -41,6 +43,7 @@ object AppModule {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(apiBaseUrlGuard())
             .build()
         return Retrofit.Builder()
             .baseUrl(baseUrl())
@@ -62,6 +65,7 @@ object AppModule {
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(100, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            .addInterceptor(apiBaseUrlGuard())
             .addInterceptor(AuthInterceptor(tokenStorage))
             .authenticator(authenticator)
         if (BuildConfig.DEBUG) {
@@ -87,6 +91,13 @@ object AppModule {
 
     private fun baseUrl(): String {
         val raw = BuildConfig.API_BASE_URL
+        if (raw.isBlank()) return "https://localhost/"
         return if (raw.endsWith("/")) raw else "$raw/"
+    }
+
+    /** Не даёт release-сборке без домена уйти в сеть и показывает понятную ошибку. */
+    private fun apiBaseUrlGuard(): Interceptor = Interceptor { chain ->
+        if (BuildConfig.API_BASE_URL.isBlank()) throw ServerNotConfiguredException()
+        chain.proceed(chain.request())
     }
 }

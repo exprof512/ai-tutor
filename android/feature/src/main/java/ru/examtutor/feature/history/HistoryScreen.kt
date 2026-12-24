@@ -284,7 +284,6 @@ class HistoryViewModel @Inject constructor(
 fun HistoryScreen(
     onBack: () -> Unit,
     onOpenDetail: (HistoryType, String) -> Unit,
-    onOpenBilling: () -> Unit,
 ) {
     val vm: HistoryViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -324,13 +323,11 @@ fun HistoryScreen(
                 item(key = "limited") {
                     NoticeBanner(
                         text = buildString {
-                            append("История ограничена тарифом")
+                            append("История ограничена доступным периодом")
                             state.historyDays?.let { append(": доступны записи за последние $it дн.") }
                             append(". Более старые записи скрыты.")
                         },
                         tone = NoticeTone.WARNING,
-                        actionLabel = "Тарифы",
-                        onAction = onOpenBilling,
                     )
                 }
             }
@@ -340,8 +337,6 @@ fun HistoryScreen(
                         error = state.error!!,
                         onRetry = vm::load,
                         title = "Не удалось загрузить историю",
-                        secondaryLabel = "Тарифы",
-                        onSecondary = onOpenBilling,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
                     )
                 }

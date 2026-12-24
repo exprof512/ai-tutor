@@ -1,4 +1,4 @@
-"""Идемпотентный сид контента ExamTutor.
+"""Идемпотентный сид контента ЭкзамТьютор.
 
 Читает ``backend/content/{topics,tasks,rag_documents}.json`` и
 ``rag_chunks.jsonl``, создаёт/обновляет subjects/exams/topics/tasks/

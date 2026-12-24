@@ -73,7 +73,7 @@ logger = get_logger("exam_tutor.feedback")
 TICKET_DUPLICATE_WINDOW_MINUTES = 5
 TICKET_PREVIEW_LENGTH = 180
 AI_REPORT_CONTEXT_VERSION = "v1"
-AI_REPORT_TICKET_SUBJECT = "Жалоба на ответ AI"
+AI_REPORT_TICKET_SUBJECT = "Жалоба на ответ ИИ"
 AI_REPORT_TICKET_CATEGORY = "ai_answer"
 AI_REPORT_DEFAULT_DESCRIPTION = "Пользователь не оставил пояснений."
 AI_REPORT_MESSAGE_BODY_LIMIT = 4000
@@ -550,7 +550,7 @@ def message_to_out(
         if author_names and message.author_admin_id in author_names:
             author_name = author_names[message.author_admin_id]
         elif not author_names:
-            author_name = "Поддержка ExamTutor"
+            author_name = "Поддержка ЭкзамТьютор"
     return TicketMessageOut(
         id=message.id,
         ticket_id=message.ticket_id,
@@ -811,7 +811,7 @@ def _build_ai_report_ticket_message(
     диалога и ПДн.
     """
     lines: list[str] = [
-        "Обращение создано автоматически из жалобы на ответ AI-тьютора.",
+        "Обращение создано автоматически из жалобы на ответ ИИ-тьютора.",
         "",
         "Описание пользователя:",
         (description or AI_REPORT_DEFAULT_DESCRIPTION),
@@ -895,7 +895,7 @@ async def create_ai_report(
             "tutor_message_not_found", "Сообщение тьютора не найдено в указанной сессии."
         )
     await _enforce_daily_cap(
-        db, AiErrorReport, user.id, AI_REPORT_DAILY_LIMIT, what="жалоб на ответ AI", now=now
+        db, AiErrorReport, user.id, AI_REPORT_DAILY_LIMIT, what="жалоб на ответ ИИ", now=now
     )
     await _enforce_daily_cap(
         db, SupportTicket, user.id, TICKET_DAILY_LIMIT, what="обращений", now=now

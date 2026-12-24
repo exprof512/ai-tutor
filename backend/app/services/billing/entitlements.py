@@ -37,6 +37,7 @@ from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.base import utcnow
 from app.models import AiUsageLog, Subscription, SubscriptionPlan, UsageCounter, UserEntitlement
 
@@ -119,13 +120,22 @@ class EffectivePlan:
 # ---------------------------------------------------------------------------
 # Ошибки квот / истории
 # ---------------------------------------------------------------------------
+def _billing_enabled() -> bool:
+    """Включена ли монетизация (Release 1.0 — выключена)."""
+    try:
+        return bool(get_settings().billing_enabled)
+    except Exception:  # pragma: no cover - защита от неинициализированных настроек в unit-тестах
+        return True
+
+
 def _quota_message(metric: str, period: str, used: int, limit: int, resets_at: datetime) -> str:
     label = METRIC_LABELS.get(metric, metric)
     period_label = _PERIOD_LABELS.get(period, period)
     reset_text = ensure_utc(resets_at).strftime("%d.%m.%Y %H:%M UTC")
+    tail = "Оформите Pro или «Семейный», чтобы продолжить." if _billing_enabled() else "Повтори попытку после обновления лимита."
     return (
         f"{period_label.capitalize()} лимит «{label}» исчерпан ({used} из {limit}). "
-        f"Лимит обновится {reset_text}. Оформите Pro или «Семейный», чтобы продолжить."
+        f"Лимит обновится {reset_text}. {tail}"
     )
 
 
@@ -146,7 +156,7 @@ def quota_exceeded(
         "period": period,
         "used": int(used),
         "resets_at": iso_utc(resets_at),
-        "upgrade_required": True,
+        "upgrade_required": _billing_enabled(),
         "message": message,
     }
     if plan_code:
@@ -165,9 +175,10 @@ def cost_limit_reached(
     reset_text = ensure_utc(resets_at).strftime("%d.%m.%Y %H:%M UTC")
     used_text = f"{float(used):.2f}"
     limit_text = f"{float(limit):.2f}"
+    tail = "Оформите Pro или «Семейный», чтобы продолжить." if _billing_enabled() else "Повтори попытку после обновления лимита."
     message = (
-        f"Дневной лимит расходов на AI исчерпан ({used_text} из {limit_text} USD). "
-        f"Он обновится {reset_text}. Оформите Pro или «Семейный», чтобы продолжить."
+        f"Дневной лимит расходов на ИИ исчерпан ({used_text} из {limit_text} USD). "
+        f"Он обновится {reset_text}. {tail}"
     )
     details: dict[str, Any] = {
         "metric": "ai_cost_per_day_usd",
@@ -175,7 +186,7 @@ def cost_limit_reached(
         "period": "day",
         "used": float(round(used, 6)),
         "resets_at": iso_utc(resets_at),
-        "upgrade_required": True,
+        "upgrade_required": _billing_enabled(),
         "message": message,
     }
     if plan_code:
@@ -190,14 +201,14 @@ def history_expired(
     days = int(history_days) if history_days is not None else 0
     message = (
         f"Запись старше доступного периода истории ({days} дн.). "
-        "Оформите Pro или «Семейный», чтобы увеличить период истории."
+        + ("Оформите Pro или «Семейный», чтобы увеличить период истории." if _billing_enabled() else "Период истории ограничен настройками сервиса.")
     )
     details: dict[str, Any] = {
         "metric": "history_days",
         "limit": days,
         "period": "history",
         "resets_at": None,
-        "upgrade_required": True,
+        "upgrade_required": _billing_enabled(),
         "message": message,
         "history_days": days,
         "cutoff": iso_utc(cutoff),
@@ -423,6 +434,49 @@ class EntitlementService:
         plan_map = await _load_plan_map(session)
         by_id: dict[str, SubscriptionPlan] = {str(plan.id): plan for plan in plan_map.values()}
         free_plan = plan_map["free"]
+        settings = get_settings()
+        if not settings.billing_enabled:
+            # Release 1.0: все пользователи получают бесплатный доступ с
+            # управляемыми backend-лимитами; активные подписки/overrides не влияют.
+            features = dict(free_plan.features or {})
+            features.update(
+                {
+                    "full_ai_tutor": True,
+                    "advanced_analytics": True,
+                    "priority_support": True,
+                    "family_reports": True,
+                    "all_subjects": False,
+                }
+            )
+            limits = dict(free_plan.limits or {})
+            limits.update(
+                {
+                    "ai_messages_per_day": settings.free_ai_messages_per_day,
+                    "ai_messages_per_month": settings.free_ai_messages_per_month,
+                    "diagnostics_per_month": settings.free_diagnostics_per_month,
+                    "catalog_attempts_per_day": settings.free_catalog_attempts_per_day,
+                    "max_children": settings.free_max_children,
+                    "history_days": settings.free_history_days,
+                    "max_subjects": 1,
+                    "ai_cost_per_day_usd": settings.free_ai_cost_per_day_usd,
+                }
+            )
+            return EffectivePlan(
+                code="free",
+                name="Бесплатный",
+                description="Бесплатный доступ «ЭкзамТьютор»: все учебные функции и прозрачные лимиты ИИ.",
+                rank=0,
+                source="free",
+                plan=free_plan,
+                subscription=None,
+                features=features,
+                limits=limits,
+                own_plan_code="free",
+                own_plan=free_plan,
+                own_subscription=None,
+                own_limits=dict(limits),
+                own_features=dict(features),
+            )
 
         own_subs = await self._active_subs(session, [user_id], moment)
         own_sub = _pick_best_subscription(own_subs, plan_map, by_id)
@@ -542,6 +596,8 @@ class EntitlementService:
         now: datetime | None = None,
     ) -> Subscription | None:
         """Собственная активная/пробная подписка (не истёкшая), иначе None."""
+        if not get_settings().billing_enabled:
+            return None
         session = self._session(db)
         moment = ensure_utc(now) if now is not None else utcnow()
         plan_map = await _load_plan_map(session)

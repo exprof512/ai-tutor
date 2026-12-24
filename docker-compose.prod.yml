@@ -1,0 +1,298 @@
+# =============================================================================
+# ExamTutor — production overlay для Compose v2 (к базовому docker-compose.yml)
+# =============================================================================
+# Использование (из корня репозитория):
+#   cp .env.production.example .env.production   # заполнить и chmod 600
+#   DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production"
+#   $DC config                                   # проверка (печатает секреты — не публиковать)
+#   $DC up -d --build
+#
+# Что делает overlay:
+#   * убирает публикацию Postgres/Qdrant/backend (ports: !reset []) и НЕ читает
+#     dev/staging `.env` (env_file: !reset []); все значения backend получает из
+#     явного environment ниже, подставленные из --env-file .env.production;
+#   * добавляет nginx (80/443) + опциональный certbot (profile `certbot`);
+#   * задаёт APP_ENV=production, BILLING_ENABLED=false, AI_PROVIDER=deepseek,
+#     CORS_ORIGINS=https://${DOMAIN}, лимиты и healthcheck'и;
+#   * использует отдельный project name/network и отдельные named volumes, чтобы
+#     не смешать production с текущим staging-проектом `exam-tutor`.
+#
+# ВАЖНО: production overlay рассчитан на Compose >= 2.24 (теги !reset).
+# На ВМ из VM_DEPLOYMENT.md установлен Compose 2.40.x — подходит.
+# Секреты НЕ хранятся здесь; только ${...} из --env-file .env.production.
+# =============================================================================
+name: exam-tutor-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL 16 — только внутренняя сеть
+  # ---------------------------------------------------------------------------
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
+    logging: *default-logging
+    mem_limit: 320m
+    cpus: 0.75
+    pids_limit: 128
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ---------------------------------------------------------------------------
+  # Redis 7 — только внутренняя сеть (rate limiting, AOF)
+  # ---------------------------------------------------------------------------
+  redis:
+    restart: unless-stopped
+    ports: !reset []
+    logging: *default-logging
+    mem_limit: 96m
+    cpus: 0.25
+    pids_limit: 64
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # Qdrant — только внутренняя сеть
+  # ---------------------------------------------------------------------------
+  qdrant:
+    restart: unless-stopped
+    ports: !reset []
+    logging: *default-logging
+    mem_limit: 256m
+    cpus: 0.75
+    pids_limit: 128
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # ---------------------------------------------------------------------------
+  # Backend (FastAPI/uvicorn) — БЕЗ публикации порта, только сеть backend.
+  # nginx ходит на backend:8000; из интернета backend недоступен.
+  # ---------------------------------------------------------------------------
+  backend:
+    restart: unless-stopped
+    image: exam-tutor-backend:local
+    # Не наследовать env_file: .env из базового compose (dev/staging-секреты!).
+    # Все нужные переменные перечислены в environment ниже и берутся из
+    # --env-file .env.production через ${...}.
+    env_file: !reset []
+    ports: !reset []
+    expose:
+      - "8000"
+    environment:
+      # --- Приложение / безопасность ---
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-true}
+      CORS_ORIGINS: "https://${DOMAIN:?set DOMAIN in .env.production}"
+      SECRET_KEY: "${SECRET_KEY:?set SECRET_KEY in .env.production}"
+      JWT_SECRET: "${JWT_SECRET:?set JWT_SECRET in .env.production}"
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-exam-tutor}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-exam-tutor-client}
+      JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-60}
+      JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-30}
+      # uvicorn --proxy-headers: доверять X-Forwarded-* только от nginx.
+      # Backend не опубликован, поэтому "*" допустим; см. PRODUCTION_OPS.md.
+      FORWARDED_ALLOW_IPS: "*"
+      # --- PostgreSQL (URL пересобирается базовым compose из POSTGRES_*) ---
+      DATABASE_ECHO: ${DATABASE_ECHO:-false}
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-5}
+      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-10}
+      # --- Rate limiting / размер тела ---
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      RATE_LIMIT_ANON_PER_MINUTE: ${RATE_LIMIT_ANON_PER_MINUTE:-120}
+      RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-240}
+      AI_RATE_LIMIT_PER_MINUTE: ${AI_RATE_LIMIT_PER_MINUTE:-12}
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-8388608}
+      # --- Free release 1.0: платежи выключены. Backend читает BILLING_ENABLED
+      # и при false игнорирует подписки/провайдера; BILLING_PROVIDER — dormant. ---
+      BILLING_ENABLED: "false"
+      BILLING_PROVIDER: ${BILLING_PROVIDER:-google_play}
+      # --- AI (DeepSeek) ---
+      AI_PROVIDER: deepseek
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_TIMEOUT_SECONDS: ${DEEPSEEK_TIMEOUT_SECONDS:-40}
+      DEEPSEEK_CONNECT_TIMEOUT_SECONDS: ${DEEPSEEK_CONNECT_TIMEOUT_SECONDS:-5}
+      DEEPSEEK_MAX_RETRIES: ${DEEPSEEK_MAX_RETRIES:-2}
+      DEEPSEEK_MAX_ATTEMPTS: ${DEEPSEEK_MAX_ATTEMPTS:-3}
+      DEEPSEEK_BACKOFF_BASE_SECONDS: ${DEEPSEEK_BACKOFF_BASE_SECONDS:-1}
+      DEEPSEEK_BACKOFF_MAX_SECONDS: ${DEEPSEEK_BACKOFF_MAX_SECONDS:-8}
+      DEEPSEEK_MAX_CONCURRENCY: ${DEEPSEEK_MAX_CONCURRENCY:-4}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-40}
+      AI_MAX_RETRIES: ${AI_MAX_RETRIES:-2}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-1024}
+      AI_TEMPERATURE: ${AI_TEMPERATURE:-0.4}
+      AI_JSON_MAX_RETRIES: ${AI_JSON_MAX_RETRIES:-1}
+      AI_USAGE_LOG_ENABLED: ${AI_USAGE_LOG_ENABLED:-true}
+      DEEPSEEK_INPUT_CACHE_MISS_USD_PER_1M: ${DEEPSEEK_INPUT_CACHE_MISS_USD_PER_1M:-0.30}
+      DEEPSEEK_INPUT_CACHE_HIT_USD_PER_1M: ${DEEPSEEK_INPUT_CACHE_HIT_USD_PER_1M:-0.006}
+      DEEPSEEK_OUTPUT_USD_PER_1M: ${DEEPSEEK_OUTPUT_USD_PER_1M:-1.20}
+      # --- Embeddings / RAG / Qdrant ---
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-384}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-exam_tutor_knowledge}
+      RAG_TOP_K: ${RAG_TOP_K:-4}
+      RAG_SCORE_THRESHOLD: ${RAG_SCORE_THRESHOLD:-0.35}
+      RAG_BATCH_SIZE: ${RAG_BATCH_SIZE:-32}
+      RAG_INGEST_BATCH_SIZE: ${RAG_INGEST_BATCH_SIZE:-32}
+      RAG_MAX_CONTEXT_CHARS: ${RAG_MAX_CONTEXT_CHARS:-6000}
+      # --- Миграции / seed / ingest ---
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
+      # Тяжёлый ingest (fastembed/модель) по умолчанию НЕ при старте: запускать
+      # вручную после первого деплоя (см. PRODUCTION_OPS.md).
+      INGEST_RAG_ON_STARTUP: ${INGEST_RAG_ON_STARTUP:-false}
+      RAG_INGEST_FAIL_OPEN: ${RAG_INGEST_FAIL_OPEN:-true}
+      QDRANT_WAIT_TIMEOUT_SECONDS: ${QDRANT_WAIT_TIMEOUT_SECONDS:-60}
+      DB_WAIT_TIMEOUT_SECONDS: ${DB_WAIT_TIMEOUT_SECONDS:-60}
+    healthcheck:
+      # Базовый test (python urllib /healthz) наследуется; увеличен start_period
+      # на первую миграцию/seed.
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    logging: *default-logging
+    mem_limit: 768m
+    mem_reservation: 256m
+    cpus: 1.0
+    pids_limit: 256
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  # ---------------------------------------------------------------------------
+  # nginx — единственный публичный вход (80/443), TLS-терминация, ACME webroot.
+  # Не стартует без сертификата: сначала выпустить сертификат (DOMAIN_SETUP.md).
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Подставляется в /etc/nginx/templates/examtutor.conf.template через
+      # официальный envsubst-механизм образа nginx.
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.production}
+    volumes:
+      - ./infrastructure/nginx/examtutor.conf.template:/etc/nginx/templates/examtutor.conf.template:ro
+      - ./infrastructure/nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        rm -f /etc/nginx/conf.d/default.conf
+        nginx -t
+        (
+          while sleep 6h; do
+            nginx -s reload 2>/dev/null || true
+          done
+        ) &
+        exec nginx -g 'daemon off;'
+    healthcheck:
+      # Внутренний loopback-listener :8080 только для healthcheck (не публикуется).
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/nginx-health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
+    stop_grace_period: 10s
+    networks:
+      - backend
+      - web
+
+  # ---------------------------------------------------------------------------
+  # certbot — НЕ демон; профиль `certbot`. Обычный `up` его не запускает.
+  # Первый выпуск: standalone (nginx остановлен, порт 80 свободен):
+  #   $DC --profile certbot run --rm --service-ports certbot certonly --standalone ...
+  # Продление: webroot (nginx запущен), см. scripts/release/install_host_cron.sh.
+  # ВАЖНО: не запускать `up --profile certbot` — порт 80 конфликтует с nginx.
+  # ---------------------------------------------------------------------------
+  certbot:
+    image: certbot/certbot:v2.11.0
+    profiles: ["certbot"]
+    restart: "no"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.production}
+    # Порт 80 публикуется только при `run --service-ports` (первый standalone
+    # выпуск). Обычный `up` профиль не активирует и порт не занимает.
+    ports:
+      - "80:80"
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+      - certbot_lib:/var/lib/letsencrypt
+      - certbot_logs:/var/log/letsencrypt
+    command:
+      - renew
+      - --webroot
+      - -w
+      - /var/www/certbot
+      - --quiet
+    healthcheck:
+      test: ["CMD", "certbot", "--version"]
+      interval: 1h
+      timeout: 10s
+      retries: 1
+      start_period: 5s
+    logging: *default-logging
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
+    networks:
+      - web
+
+# -----------------------------------------------------------------------------
+# Volumes: pgdata/uploads/qdrant_storage/redisdata/modelcache наследуются из
+# базового compose; добавляем сертификаты и ACME-webroot.
+# С project name exam-tutor-prod фактические имена: exam-tutor-prod_pgdata,
+# exam-tutor-prod_uploads, exam-tutor-prod_letsencrypt и т.д.
+# -----------------------------------------------------------------------------
+volumes:
+  letsencrypt:
+  certbot_www:
+  certbot_lib:
+  certbot_logs:
+
+# -----------------------------------------------------------------------------
+# Сети: backend переименована в prod-имя, чтобы не пересекаться со staging
+# (`exam-tutor-backend`). web — только nginx+certbot; backend в web не входит.
+# -----------------------------------------------------------------------------
+networks:
+  backend:
+    name: exam-tutor-prod-backend
+    driver: bridge
+  web:
+    name: exam-tutor-prod-web
+    driver: bridge

@@ -1,9 +1,12 @@
-/* ExamTutor Admin SPA — vanilla JS, без внешних зависимостей.
+/* ЭкзамТьютор Admin SPA — vanilla JS, без внешних зависимостей.
  * Токен администратора хранится в sessionStorage; все запросы к /api/v1/admin.
  * Пользовательский текст экранируется через esc(); inline-обработчиков нет (CSP-safe).
  */
 (function () {
   'use strict';
+
+  // Release 1.0: монетизация отключена, платёжные разделы админки скрыты.
+  const BILLING_ENABLED = false;
 
   const TOKEN_KEY = 'exam_admin_token';
   const metaApi = document.querySelector('meta[name="admin-api-base"]');
@@ -27,7 +30,7 @@
 
   const LABELS = {
     ticketCategory: {
-      improvement: 'Улучшение', bug: 'Ошибка', ai_answer: 'Жалоба на ответ AI',
+      improvement: 'Улучшение', bug: 'Ошибка', ai_answer: 'Жалоба на ответ ИИ',
       task_question: 'Вопрос по заданию', payment: 'Оплата и подписка',
       technical: 'Техническая проблема', other: 'Другое',
     },
@@ -39,7 +42,7 @@
     aiStatus: { new: 'Новая', reviewed: 'Просмотрена', resolved: 'Решена', dismissed: 'Отклонена' },
     qeType: {
       answer_leak_guard: 'Утечка ответа', evaluator_conflict: 'Конфликт оценщика',
-      verification_conflict: 'Конфликт верификации', invalid_ai_response: 'Некорректный AI-ответ',
+      verification_conflict: 'Конфликт верификации', invalid_ai_response: 'Некорректный ИИ-ответ',
       hallucinated_source: 'Галлюцинация источника', manual_review: 'Ручная проверка',
       user_report: 'Жалоба пользователя', other: 'Другое',
     },
@@ -62,14 +65,14 @@
 
   // RBAC на фронте (сервер всё равно проверяет права и отвечает 403 admin_forbidden).
   const ROLE_VIEWS = {
-    superadmin: ['overview', 'tickets', 'reviews', 'feedback', 'ai', 'verification', 'plans', 'subscriptions', 'materials', 'audit'],
+    superadmin: ['overview', 'tickets', 'reviews', 'feedback', 'ai', 'verification', 'materials', 'audit'],
     support: ['tickets', 'reviews', 'feedback', 'ai'],
-    analyst: ['overview', 'subscriptions', 'audit'],
+    analyst: ['overview', 'audit'],
     content_manager: ['verification', 'materials'],
   };
   const ROLE_HINTS = {
-    support: 'Ваша роль: поддержка — доступны обращения, отзывы, фидбек и жалобы на AI.',
-    analyst: 'Ваша роль: аналитик — доступны обзор/экономика, подписки и аудит (только чтение).',
+    support: 'Ваша роль: поддержка — доступны обращения, отзывы, фидбек и жалобы на ИИ.',
+    analyst: 'Ваша роль: аналитик — доступны обзор/ИИ-расходы и аудит (только чтение).',
     content_manager: 'Ваша роль: контент-менеджер — доступны материалы и ручная проверка ответов.',
   };
 
@@ -432,9 +435,8 @@
   }
 
   const VIEW_TITLES = {
-    overview: 'Обзор и экономика', tickets: 'Обращения', reviews: 'Отзывы', feedback: 'Фидбек',
-    ai: 'Жалобы на AI и качество', verification: 'Проверка ответов', plans: 'Тарифы и подписки',
-    subscriptions: 'Подписки', materials: 'Материалы', audit: 'Аудит действий',
+    overview: 'Обзор и ИИ-расходы', tickets: 'Обращения', reviews: 'Отзывы', feedback: 'Фидбек',
+    ai: 'Жалобы на ИИ и качество', verification: 'Проверка ответов', materials: 'Материалы', audit: 'Аудит действий',
   };
 
   function parseHash() {
@@ -606,11 +608,11 @@
     'days': 'Период, дней',
     'insufficient_data': 'Недостаточно данных',
     'source': 'Источник расчёта',
-    'ai.requests': 'AI-запросов',
+    'ai.requests': 'ИИ-запросов',
     'ai.prompt_tokens': 'Prompt-токенов',
     'ai.completion_tokens': 'Completion-токенов',
     'ai.total_tokens': 'Всего токенов',
-    'ai.cost_usd': 'Затраты на AI, $',
+    'ai.cost_usd': 'Затраты на ИИ, $',
     'revenue.succeeded_cents': 'Выручка (успешные платежи)',
     'revenue.gross_cents': 'Выручка (gross)',
     'revenue.refunded_cents': 'Возвраты',
@@ -634,13 +636,13 @@
     'until': 'Конец периода',
     'generated_at': 'Рассчитано',
     'currency': 'Валюта',
-    'ai_requests': 'AI-запросов',
-    'ai_requests_ok': 'AI-запросов успешно',
+    'ai_requests': 'ИИ-запросов',
+    'ai_requests_ok': 'ИИ-запросов успешно',
     'ai_prompt_tokens': 'Prompt-токенов',
     'ai_completion_tokens': 'Completion-токенов',
     'ai_total_tokens': 'Всего токенов',
-    'ai_cost_usd': 'Затраты на AI, $',
-    'ai_avg_cost_per_request_usd': 'Средняя стоимость AI-запроса, $',
+    'ai_cost_usd': 'Затраты на ИИ, $',
+    'ai_avg_cost_per_request_usd': 'Средняя стоимость ИИ-запроса, $',
     'tutor_sessions': 'Сессий тьютора',
     'tutor_sessions_solved': 'Сессий тьютора решено',
     'avg_cost_per_solved_session_usd': 'Средняя стоимость решённой сессии, $',
@@ -710,7 +712,7 @@
 
   async function renderOverview(seq) {
     const days = state.overviewDays;
-    viewRoot.innerHTML = pageHead('Обзор и экономика', 'Пользователи, подписки, обращения и расходы на AI. Экспорт — CSV (UTF-8 BOM, открывается в Excel).',
+    viewRoot.innerHTML = pageHead('Обзор и ИИ-расходы', 'Пользователи, обращения и расходы на ИИ. Монетизация в Release 1.0 отключена; экспорт — CSV (UTF-8 BOM).',
       '<label class="field field-inline"><span>Период</span><select id="ov-days" class="select-auto">' +
       [7, 30, 90].map(function (d) { return '<option value="' + d + '"' + (d === days ? ' selected' : '') + '>' + d + ' дней</option>'; }).join('') +
       '</select></label>' +
@@ -746,11 +748,9 @@
       { label: 'Ученики', value: fmtNumber(overview.students), note: 'роль student' },
       { label: 'Родители', value: fmtNumber(overview.parents), note: 'роль parent' },
       { label: 'Активны за 7 дней', value: fmtNumber(overview.active_7d), note: 'попытки, тьютор, диагностика' },
-      { label: 'Платные подписки', value: fmtNumber(overview.paid_subscribers), note: 'active + trialing, не free' },
-      { label: 'Доля платящих', value: fmtShare(overview.paying_share), note: 'от всех пользователей' },
       { label: 'Открытые обращения', value: fmtNumber(overview.open_tickets), note: 'new / in_progress / waiting_user' },
       { label: 'Средняя оценка', value: overview.avg_rating === null || overview.avg_rating === undefined ? '—' : Number(overview.avg_rating).toFixed(2), note: 'опубликованные отзывы' },
-      { label: 'AI-жалобы в работе', value: fmtNumber(overview.ai_reports_open), note: 'статус new' },
+      { label: 'Жалобы на ИИ в работе', value: fmtNumber(overview.ai_reports_open), note: 'статус new' },
       { label: 'Quality events открыты', value: fmtNumber(overview.quality_events_open), note: 'статус open' },
     ];
     const cardsHtml = '<div class="cards">' + cards.map(function (card) {
@@ -787,20 +787,22 @@
     el('ov-content').innerHTML = cardsHtml +
       '<div class="grid-2">' +
       '<section class="card"><div class="card-head"><div><h3>Подписки по тарифам</h3><p class="card-sub">Активные и пробные подписки на платные тарифы</p></div></div>' + planHtml + '</section>' +
-      '<section class="card"><div class="card-head"><div><h3>Экономика за ' + days + ' дн.</h3><p class="card-sub">AI-расходы, выручка, ARPU/ARPPU, MRR</p></div>' +
+      '<section class="card"><div class="card-head"><div><h3>Экономика за ' + days + ' дн.</h3><p class="card-sub">Расходы на ИИ и агрегаты (монетизация отключена)</p></div>' +
       (economics && economics.source === 'fallback' ? badgeHtml('резервный расчёт', 'warn') : '') + '</div>' + econTable + '</section>' +
       '</div>' +
       '<section class="card"><div class="card-head"><div><h3>Экспорт данных</h3><p class="card-sub">CSV с UTF-8 BOM; скачивание идёт с admin-токеном</p></div></div>' +
       '<div class="btn-row">' +
       '<button type="button" class="btn btn-sm" id="ov-export-econ">Экономика (CSV)</button>' +
       '<button type="button" class="btn btn-sm" id="ov-export-users">Пользователи (CSV)</button>' +
-      '<button type="button" class="btn btn-sm" id="ov-export-payments">Платежи (CSV)</button>' +
       '<button type="button" class="btn btn-sm" id="ov-export-tickets">Обращения (CSV)</button>' +
       '</div></section>';
 
     bindExport('ov-export-econ', '/analytics/export', 'economics.csv', { dataset: 'economics', days: days });
     bindExport('ov-export-users', '/analytics/export', 'users.csv', { dataset: 'users' });
-    bindExport('ov-export-payments', '/analytics/export', 'payments.csv', { dataset: 'payments' });
+    if (!BILLING_ENABLED) {
+      const planSection = el('ov-content').querySelector('.grid-2 > section');
+      if (planSection) planSection.remove();
+    }
     bindExport('ov-export-tickets', '/analytics/export', 'tickets.csv', { dataset: 'tickets' });
   }
 
@@ -890,7 +892,7 @@
       if (ai.sources !== null && ai.sources !== undefined) {
         try { sources = JSON.stringify(ai.sources, null, 2); } catch (e) { sources = String(ai.sources); }
       }
-      aiHtml = '<div class="context-box"><h4>Контекст жалобы на ответ AI</h4>' +
+      aiHtml = '<div class="context-box"><h4>Контекст жалобы на ответ ИИ</h4>' +
         '<dl class="kv compact">' +
         '<dt>Описание пользователя</dt><dd>' + esc(ai.description || '—') + '</dd>' +
         '<dt>Провайдер / модель</dt><dd>' + esc(ai.provider || '—') + ' / ' + esc(ai.model || '—') + '</dd>' +
@@ -914,7 +916,7 @@
     if (t.tutor_session_id) metaRows.push(['Сессия тьютора', '<span class="mono-cell">' + esc(t.tutor_session_id) + '</span>']);
     if (t.task) metaRows.push(['Задание', '<span class="mono">' + esc(t.task.slug) + '</span> <span class="muted">· ' + esc(t.task.exam_type || '') + '</span><div class="small muted">' + esc(t.task.statement_preview || '') + '</div>']);
     else if (t.task_id) metaRows.push(['Задание ID', '<span class="mono-cell">' + esc(t.task_id) + '</span>']);
-    if (t.ai_error_report_id) metaRows.push(['AI-жалоба ID', '<span class="mono-cell">' + esc(t.ai_error_report_id) + '</span>']);
+    if (t.ai_error_report_id) metaRows.push(['Жалоба на ИИ ID', '<span class="mono-cell">' + esc(t.ai_error_report_id) + '</span>']);
     const kvHtml = '<dl class="kv compact">' + metaRows.map(function (row) { return '<dt>' + esc(row[0]) + '</dt><dd>' + row[1] + '</dd>'; }).join('') + '</dl>';
 
     openModal('Обращение ' + t.ticket_number,
@@ -1143,16 +1145,16 @@
   }
 
   // =========================================================================
-  // 5. Жалобы на AI + Quality Events
+  // 5. Жалобы на ИИ + Quality Events
   // =========================================================================
   function defaultAiFilters() { return { status: '', q: '', limit: 20, offset: 0 }; }
   function defaultQeFilters() { return { event_type: '', severity: '', status: '', q: '', limit: 20, offset: 0 }; }
 
   async function renderAi(seq) {
     const tab = state.aiTab === 'quality' ? 'quality' : 'reports';
-    viewRoot.innerHTML = pageHead('Жалобы на AI и контроль качества', 'Жалобы содержат только снимок сообщения тьютора, задание, источники, модель/промпт и время — без истории диалога и лишних ПДн. События качества фиксируют конфликты верификации, галлюцинации источников и ручные проверки.',
+    viewRoot.innerHTML = pageHead('Жалобы на ИИ и контроль качества', 'Жалобы содержат только снимок сообщения тьютора, задание, источники, модель/промпт и время — без истории диалога и лишних ПДн. События качества фиксируют конфликты верификации, галлюцинации источников и ручные проверки.',
       filterExportButton('ai-export')) +
-      tabsHtml([{ value: 'reports', label: 'Жалобы на ответы AI' }, { value: 'quality', label: 'Quality Events' }], tab, 'ai-tab') +
+      tabsHtml([{ value: 'reports', label: 'Жалобы на ответы ИИ' }, { value: 'quality', label: 'События качества' }], tab, 'ai-tab') +
       '<div id="ai-content"><div class="card"><div class="loading">Загрузка…</div></div></div>';
 
     viewRoot.querySelectorAll('[data-ai-tab]').forEach(function (btn) {
@@ -1247,7 +1249,7 @@
     }
     const ticket = r.ticket;
     const task = r.task;
-    openModal('Жалоба на ответ AI',
+    openModal('Жалоба на ответ ИИ',
       '<div class="inline-actions mb-8">' + statusBadge(r.status, LABELS.aiStatus) + badgeHtml(r.provider || '—', 'muted') + badgeHtml(r.model || '—', 'accent') + '</div>' +
       '<dl class="kv compact">' +
       '<dt>Пользователь</dt><dd>' + esc(user.display_name || '—') + ' <span class="muted small">' + esc(user.email || '') + '</span></dd>' +

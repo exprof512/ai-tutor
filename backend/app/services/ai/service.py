@@ -151,8 +151,7 @@ class AIService:
         if provider == "deepseek":
             if not self.settings.api_key:
                 raise AINotConfigured(
-                    "AI-тьютор не настроен: не задан DEEPSEEK_API_KEY. "
-                    "Добавьте ключ в окружение или включите AI_PROVIDER=scripted для локального демо."
+                    "ИИ-тьютор не настроен: не задан DEEPSEEK_API_KEY. Обратитесь к администратору сервиса."
                 )
             self._provider = DeepSeekProvider(
                 api_key=self.settings.api_key,
@@ -170,8 +169,7 @@ class AIService:
             self._provider = ScriptedProvider()
             return self._provider
         raise AINotConfigured(
-            f"AI-тьютор не настроен: неизвестный AI_PROVIDER={provider!r}. "
-            "Допустимые значения: deepseek (production) или scripted (только для тестов/демо)."
+            f"ИИ-тьютор не настроен: неизвестный AI_PROVIDER={provider!r}. Обратитесь к администратору сервиса."
         )
 
     def is_configured(self) -> bool:
@@ -445,7 +443,7 @@ class AIService:
             tutor_session_id=tutor_session_id,
         )
         raise AIInvalidResponse(
-            "AI-сервис вернул некорректный структурированный ответ. Попробуйте ещё раз.",
+            "ИИ-сервис вернул некорректный ответ. Попробуйте ещё раз.",
             detail=f"validation_failed: {last_problem[:400]}",
         )
 

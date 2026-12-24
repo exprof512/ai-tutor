@@ -477,7 +477,7 @@ fun ParentHomeScreen(
             text = {
                 Column {
                     Text(
-                        text = "Укажи email, с которым ученик зарегистрирован в ExamTutor. Мы отправим ему заявку — доступ появится только после его подтверждения.",
+                        text = "Укажи email, с которым ученик зарегистрирован в «ЭкзамТьюторе». Мы отправим ему заявку — доступ появится только после его подтверждения.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )

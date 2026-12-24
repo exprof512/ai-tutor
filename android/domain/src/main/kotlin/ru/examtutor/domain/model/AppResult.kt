@@ -78,6 +78,11 @@ sealed interface AppError {
     data object Unauthorized : AppError {
         override val userMessage: String get() = ErrorMessages.SESSION_EXPIRED
     }
+
+    /** Release-сборка без API_BASE_URL (домен ещё не подключён). */
+    data object ServerNotConfigured : AppError {
+        override val userMessage: String get() = ErrorMessages.SERVER_NOT_CONFIGURED
+    }
 }
 
 val AppError.isUnauthorized: Boolean
@@ -92,6 +97,7 @@ object ErrorMessages {
     const val TIMEOUT = "Сервер отвечает слишком долго. Попробуй ещё раз."
     const val UNEXPECTED = "Что-то пошло не так. Попробуй ещё раз."
     const val SESSION_EXPIRED = "Сессия истекла. Войди в аккаунт снова."
+    const val SERVER_NOT_CONFIGURED = "Сервер приложения пока не настроен. Попробуй позже или сообщи разработчику."
 
     /** Curated copy for codes defined in docs/API.md; `null` for unknown codes. */
     fun known(code: String?): String? = when (code) {
@@ -113,18 +119,18 @@ object ErrorMessages {
         "nothing_to_rewind" -> "Откатывать нечего — это начало диалога."
         "hint_limit_reached" -> "Лимит подсказок в этом режиме исчерпан."
         "explain_limit_reached" -> "Объяснение в этом режиме уже использовано."
-        "exam_mode_no_tutor" -> "В режиме экзамена AI-тьютор недоступен."
+        "exam_mode_no_tutor" -> "В режиме экзамена ИИ-тьютор недоступен."
         "rate_limited" -> "Слишком много запросов. Подожди немного и попробуй снова."
         "payload_too_large" -> "Сообщение слишком длинное. Сократи его и попробуй снова."
-        "ai_not_configured" -> "AI-тьютор пока не подключён на сервере. Попробуй позже."
-        "ai_unavailable" -> "AI-тьютор временно недоступен. Попробуй ещё раз через минуту."
+        "ai_not_configured" -> "ИИ-тьютор пока не подключён на сервере. Попробуй позже."
+        "ai_unavailable" -> "ИИ-тьютор временно недоступен. Попробуй ещё раз через минуту."
         "ai_invalid_response" -> "Тьютор не смог сформировать ответ. Попробуй повторить или переформулировать."
         "internal_error" -> "На сервере произошла ошибка. Попробуй ещё раз чуть позже."
-        "quota_exceeded" -> "Лимит на текущем тарифе исчерпан. Обнови подписку, чтобы продолжить."
-        "cost_limit_reached" -> "Достигнут дневной лимит расходов на AI. Попробуй завтра или выбери тариф выше."
-        "upgrade_required", "history_expired" -> "Эта возможность недоступна на текущем тарифе. Открой подписку, чтобы получить больше."
-        "subscription_exists" -> "У тебя уже есть активная подписка. Сначала отмени текущую, затем оформи новую."
-        "billing_not_configured" -> "Покупки Google Play пока не настроены на сервере. Для локальной проверки используй mock-оплату."
+        "quota_exceeded" -> "Лимит исчерпан. Он обновится автоматически — попробуй позже."
+        "cost_limit_reached" -> "Достигнут дневной лимит расходов на ИИ. Попробуй завтра."
+        "upgrade_required", "history_expired" -> "Эта запись недоступна: истёк доступный период истории."
+        "subscription_exists" -> "Подписки отключены: сервис работает в бесплатном режиме."
+        "billing_not_configured", "billing_disabled" -> "Платежи и подписки отключены: сервис бесплатный."
         "permission_denied" -> "Доступ к этим данным закрыт. Возможно, ученик ограничил историю или права."
         "already_reported" -> "Ты уже сообщал об этой ошибке. Мы разберёмся и ответим в обращениях."
         "duplicate_ticket" -> "Такое обращение уже создано недавно. Проверь «Мои обращения»."

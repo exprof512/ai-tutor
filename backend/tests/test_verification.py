@@ -1162,7 +1162,7 @@ async def test_engine_ai_same_model_is_not_independent_and_capped():
     )
     assert result.verification_method == "ai_review"
     assert result.verification_level == 4
-    assert result.status_label == "Оценено AI"
+    assert result.status_label == "Оценено ИИ"
     assert result.confidence <= AI_CONFIDENCE_CAP_SAME_MODEL
     assert result.confidence < 0.6
     assert result.requires_manual_review is True
@@ -1233,7 +1233,7 @@ async def test_engine_ai_independent_model_is_not_same_model_capped():
     )
     assert result.verification_method == "ai_review"
     assert result.verification_level == 4
-    assert result.status_label == "Оценено AI"
+    assert result.status_label == "Оценено ИИ"
     assert result.is_correct is True
     assert result.confidence <= AI_CONFIDENCE_CAP_INDEPENDENT
     assert result.confidence > AI_CONFIDENCE_CAP_SAME_MODEL
@@ -1356,7 +1356,7 @@ def test_status_labels_are_exact_russian_strings():
     assert status_label_for_method("programmatic") == "Проверено программно"
     assert status_label_for_method("rule_based") == "Подтверждено учебным источником"
     assert status_label_for_method("rag_source") == "Подтверждено учебным источником"
-    assert status_label_for_method("ai_review") == "Оценено AI"
+    assert status_label_for_method("ai_review") == "Оценено ИИ"
     assert status_label_for_method("manual_review") == "Проверено экспертом"
     assert status_label_for_method("unverified") == "Требует дополнительной проверки"
     assert status_label_for_method("something-else") == "Требует дополнительной проверки"
@@ -1411,7 +1411,7 @@ def test_ai_message_verification_never_claims_100_percent():
     )
     assert note.verification_method == "ai_review"
     assert note.verification_level == 4
-    assert note.status_label == "Оценено AI"
+    assert note.status_label == "Оценено ИИ"
     assert note.confidence <= 0.6
     assert note.confidence < 1.0
     assert note.dimensions.answer_correctness.confidence == pytest.approx(note.confidence)
@@ -1428,7 +1428,7 @@ def test_ai_message_verification_never_claims_100_percent():
         explanation_quality="ai_generated",
     )
     assert built.confidence == pytest.approx(0.6)
-    assert built.status_label == "Оценено AI"
+    assert built.status_label == "Оценено ИИ"
     assert built.dimensions.explanation_quality.status == "ai_generated"
     assert built.dimensions.explanation_quality.confidence <= 0.6
 
@@ -1504,7 +1504,7 @@ def test_new_quadratic_task_content_contract():
     assert "Виета" in task["concept_explanation"]
     assert task["source"]["kind"] == "exam_tutor_original"
     assert task["source"]["url"] is None
-    assert task["source"]["label"] == "ExamTutor · авторское задание"
+    assert task["source"]["label"] == "ЭкзамТьютор · авторское задание"
     assert task_uuid("oge-quadratic-roots") == task_uuid("oge-quadratic-roots")
 
 

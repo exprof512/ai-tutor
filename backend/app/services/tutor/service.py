@@ -434,6 +434,27 @@ class TutorService:
         session = await self._get_owned_session(user.id, session_id)
         return self._to_out(session)
 
+    async def delete_session(self, user: User, session_id: Any) -> None:
+        """Удалить диалог тьютора (только владелец).
+
+        Удаляются сессия и все её сообщения. Учебные попытки, созданные в этом
+        диалоге, сохраняются в прогрессе/истории как обычные попытки, но
+        отвязываются от удалённой сессии (tutor_session_id → NULL). Чужая
+        сессия неотличима от несуществующей: 404 tutor_session_not_found.
+        """
+        from sqlalchemy import update
+
+        from app.models import TaskAttempt
+
+        session = await self._get_owned_session(user.id, session_id)
+        await self.db.execute(
+            update(TaskAttempt)
+            .where(TaskAttempt.tutor_session_id == session.id)
+            .values(tutor_session_id=None)
+        )
+        await self.db.delete(session)
+        await self.db.commit()
+
     async def list_sessions(
         self, user: User, *, task_id: uuid.UUID | None = None, limit: int = 10
     ) -> TutorSessionList:

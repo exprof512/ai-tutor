@@ -412,7 +412,7 @@ private fun ProfileContent(
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             PillTag(text = "Ученик", containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
-                            PillTag(text = "ExamTutor · MVP")
+                            PillTag(text = "ЭкзамТьютор · 1.0.0")
                         }
                     }
                 }
@@ -431,7 +431,7 @@ private fun ProfileContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.x4),
             ) {
                 Text(
-                    text = "ИСТОРИЯ, ПОДДЕРЖКА И ТАРИФЫ",
+                    text = "ИСТОРИЯ И ПОДДЕРЖКА",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
@@ -453,12 +453,6 @@ private fun ProfileContent(
                     title = "Обратная связь и поддержка",
                     subtitle = "Обращения, отзывы и идеи",
                     onClick = onOpenSupport,
-                )
-                ProfileEntryRow(
-                    icon = Icons.Rounded.CreditCard,
-                    title = "Подписка и тарифы",
-                    subtitle = "Лимиты, цены и история платежей",
-                    onClick = onOpenBilling,
                 )
             }
         }
@@ -617,7 +611,7 @@ private fun ProfileContent(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "ExamTutor 1.0.0 · MVP\nМатематика · ОГЭ и ЕГЭ (профиль) · материалы ФИПИ 2027",
+                    text = "ЭкзамТьютор 1.0.0\nПодготовка к ОГЭ и ЕГЭ · математика\nМатериалы ФИПИ 2027",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurface,
                 )
@@ -629,7 +623,7 @@ private fun ProfileContent(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Официальные документы ФИПИ используются с указанием источника. Авторские задания помечены как ExamTutor Original. AI-тьютор может ошибаться: проверяй разбор и сообщай о неточностях.",
+                    text = "Официальные документы ФИПИ используются с указанием источника. Авторские задания помечены как «ЭкзамТьютор · авторское задание». ИИ-тьютор может ошибаться: проверяй разбор и сообщай о неточностях.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

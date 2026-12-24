@@ -26,7 +26,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import ru.examtutor.core.design.ExamTutorTheme
 import ru.examtutor.domain.model.ThemeMode
 import ru.examtutor.feature.auth.AuthScreen
-import ru.examtutor.feature.billing.BillingScreen
 import ru.examtutor.feature.catalog.CatalogScreen
 import ru.examtutor.feature.components.ParentScaffold
 import ru.examtutor.feature.diagnostic.DiagnosticIntroScreen
@@ -208,7 +207,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
                 onStarted = { sessionId -> nav.navigate(AppRoutes.diagnosticSession(sessionId)) },
                 onOpenResult = { sessionId -> nav.navigate(AppRoutes.diagnosticResult(sessionId)) },
                 onOpenGoal = { exam -> nav.navigate(AppRoutes.goalSetup(exam.apiValue, edit = true)) },
-                onOpenBilling = { nav.navigate(AppRoutes.BILLING) },
             )
         }
 
@@ -291,7 +289,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
                 onOpenHistory = { nav.navigate(AppRoutes.HISTORY) },
                 onOpenMistakes = { nav.navigate(AppRoutes.MISTAKES) },
                 onOpenSupport = { nav.navigate(AppRoutes.SUPPORT) },
-                onOpenBilling = { nav.navigate(AppRoutes.BILLING) },
             )
         }
 
@@ -299,7 +296,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
             HistoryScreen(
                 onBack = { nav.popBackStack() },
                 onOpenDetail = { type, id -> nav.navigate(AppRoutes.historyDetail(type.apiValue, id)) },
-                onOpenBilling = { nav.navigate(AppRoutes.BILLING) },
             )
         }
 
@@ -312,7 +308,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
         ) {
             HistoryDetailScreen(
                 onBack = { nav.popBackStack() },
-                onOpenBilling = { nav.navigate(AppRoutes.BILLING) },
             )
         }
 
@@ -357,10 +352,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
             TicketDetailScreen(onBack = { nav.popBackStack() })
         }
 
-        composable(AppRoutes.BILLING) {
-            BillingScreen(onBack = { nav.popBackStack() }, embedded = false)
-        }
-
         // ---- Parent cabinet -----------------------------------------------------------------
 
         composable(AppRoutes.PARENT_HOME) {
@@ -368,14 +359,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
                 onTab = { openParentTab(it) },
                 onOpenChild = { studentId -> nav.navigate(AppRoutes.parentChild(studentId)) },
             )
-        }
-
-        composable(AppRoutes.PARENT_BILLING) {
-            ParentScaffold(current = ParentTab.SUBSCRIPTION, onSelect = { openParentTab(it) }) { padding ->
-                Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-                    BillingScreen(embedded = true)
-                }
-            }
         }
 
         composable(AppRoutes.PARENT_SUPPORT) {
@@ -425,12 +408,11 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
         ) {
             HistoryDetailScreen(
                 onBack = { nav.popBackStack() },
-                onOpenBilling = { openParentTab(ParentTab.SUBSCRIPTION) },
                 onReportViaSupport = { taskId, sessionId ->
                     nav.navigate(
                         AppRoutes.supportNew(
                             category = "ai_answer",
-                            subject = "Ошибка в ответе AI",
+                            subject = "Ошибка в ответе ИИ",
                             taskId = taskId.orEmpty(),
                             sessionId = sessionId.orEmpty(),
                         ),
@@ -448,7 +430,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
                 taskId = taskId,
                 onBack = { nav.popBackStack() },
                 onOpenTutor = { sessionId -> nav.navigate(AppRoutes.tutor(sessionId)) },
-                onOpenBilling = { nav.navigate(AppRoutes.BILLING) },
             )
         }
 
@@ -461,7 +442,6 @@ private fun ExamTutorNavigation(viewModel: AppViewModel) {
                 sessionId = sessionId,
                 onBack = { nav.popBackStack() },
                 onOpenCatalog = { openRootTab(MainTab.CATALOG) },
-                onOpenBilling = { nav.navigate(AppRoutes.BILLING) },
             )
         }
     }

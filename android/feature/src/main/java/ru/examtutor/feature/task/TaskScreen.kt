@@ -548,7 +548,7 @@ private fun TaskContent(
 private fun modeDescription(mode: TaskMode): String = when (mode) {
     TaskMode.LEARNING -> "Спокойный темп и максимум поддержки: тьютор ведёт по шагам и объясняет, если непонятно."
     TaskMode.PRACTICE -> "Минимум подсказок: одна подсказка и одно объяснение за сессию. Проверь себя самостоятельно."
-    TaskMode.EXAM -> "Режим экзамена: без помощи AI-тьютора. Проверка, эталон и разбор — только после сдачи ответа."
+    TaskMode.EXAM -> "Режим экзамена: без помощи ИИ-тьютора. Проверка, эталон и разбор — только после сдачи ответа."
 }
 
 private fun taskAnswerPlaceholder(task: Task): String = when (task.answerFormat) {

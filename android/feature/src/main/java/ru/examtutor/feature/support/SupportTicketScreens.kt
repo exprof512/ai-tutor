@@ -726,7 +726,7 @@ private fun AiReportContextCard(report: AiReport) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "ЖАЛОБА НА ОТВЕТ AI",
+                    text = "ЖАЛОБА НА ОТВЕТ ИИ",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                     modifier = Modifier.weight(1f),

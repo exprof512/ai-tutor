@@ -475,7 +475,7 @@ private fun HomeContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.x3)) {
                     QuickAction(
                         icon = Icons.Rounded.School,
-                        title = "AI-тьютор",
+                        title = "ИИ-тьютор",
                         subtitle = "Разобрать задание",
                         container = colors.accentContainer,
                         tint = colors.onAccentContainer,
@@ -504,7 +504,7 @@ private fun HomeContent(
             )
             Spacer(Modifier.height(Space.x5))
             Text(
-                text = "ExamTutor — AI-репетитор. Он не заменяет учителя и не гарантирует балл на экзамене. Ответы тьютора могут содержать ошибки — проверяй разбор.",
+                text = "ЭкзамТьютор — персональный ИИ-репетитор по математике для подготовки к ОГЭ и ЕГЭ. Он не заменяет учителя и не гарантирует балл на экзамене. Ответы тьютора могут содержать ошибки — проверяй разбор.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
                 modifier = Modifier.padding(horizontal = Space.x4),

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.api.v1.deps import CurrentUser, DbSession
 from app.core.errors import AppError
@@ -148,6 +148,23 @@ async def rewind_tutor_session(
     require_student(user)
     service = TutorService(db)
     return await service.rewind(user, session_id)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Удалить диалог тьютора (только владелец)",
+)
+async def delete_tutor_session(
+    session_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+) -> Response:
+    require_student(user)
+    service = TutorService(db)
+    await service.delete_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 __all__ = ["router"]

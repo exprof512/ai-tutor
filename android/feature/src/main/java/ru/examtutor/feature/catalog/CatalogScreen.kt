@@ -793,7 +793,7 @@ private fun CatalogCard(task: Task, onClick: () -> Unit, modifier: Modifier = Mo
                 Icon(Icons.Rounded.Description, contentDescription = null, tint = colors.muted, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = task.source.label.ifBlank { "ExamTutor" },
+                    text = task.source.label.ifBlank { "ЭкзамТьютор" },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                     maxLines = 1,

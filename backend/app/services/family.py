@@ -28,6 +28,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError, conflict, not_found, validation_error
 from app.core.roles import require_parent, require_student
 from app.core.security import utcnow
@@ -315,9 +316,10 @@ async def create_link_request(
         or 0
     )
     if used >= max_children:
+        billing_on = bool(get_settings().billing_enabled)
         message = (
-            f"Лимит привязанных детей на вашем тарифе: {max_children}. "
-            "Оформите тариф Family, чтобы добавить больше детей."
+            f"Лимит привязанных детей достигнут: {max_children}."
+            + (" Оформите тариф Family, чтобы добавить больше детей." if billing_on else " Изменить лимит может администратор сервиса.")
         )
         details = {
             "metric": "max_children",
@@ -325,7 +327,7 @@ async def create_link_request(
             "used": used,
             "period": "total",
             "resets_at": None,
-            "upgrade_required": True,
+            "upgrade_required": billing_on,
             "message": message,
         }
         # 402 quota_exceeded: details-объект по EXTENSION_SPEC §2.4.

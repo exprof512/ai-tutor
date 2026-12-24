@@ -856,9 +856,11 @@ async def list_history(
 # Детали истории
 # ---------------------------------------------------------------------------
 def _history_expired(item_created_at: datetime, cutoff: datetime, days: int) -> AppError:
+    from app.core.config import get_settings
+    billing_on = bool(get_settings().billing_enabled)
     message = (
-        f"Запись истории старше {days} дн. недоступна на текущем тарифе. "
-        "Оформите подписку, чтобы открыть её."
+        f"Запись истории старше {days} дн. недоступна."
+        + (" Оформите подписку, чтобы открыть её." if billing_on else " Период истории ограничен настройками сервиса.")
     )
     record_date = _local_naive_utc(item_created_at).date().isoformat()
     # 402 history_expired: по EXTENSION_SPEC §2.4 details — объект.
@@ -878,7 +880,7 @@ def _history_expired(item_created_at: datetime, cutoff: datetime, days: int) -> 
                 "period": "history",
                 "resets_at": None,
                 "used": None,
-                "upgrade_required": True,
+                "upgrade_required": billing_on,
                 "message": message,
                 "history_days": days,
                 "cutoff": _iso(cutoff),
@@ -894,7 +896,7 @@ def _history_expired(item_created_at: datetime, cutoff: datetime, days: int) -> 
                 "field": "history",
                 "message": message,
                 "history_days": days,
-                "upgrade_required": True,
+                "upgrade_required": billing_on,
                 "record_date": record_date,
                 "cutoff": _iso(cutoff),
             }

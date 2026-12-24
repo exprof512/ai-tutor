@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Link
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.examtutor.core.design.EtIconButton
+import ru.examtutor.core.design.EtDialog
 import ru.examtutor.core.design.EtTextButton
 import ru.examtutor.core.design.EtTopBar
 import ru.examtutor.core.design.ExamCard
@@ -98,6 +101,9 @@ data class HistoryDetailUiState(
     val detail: HistoryDetail? = null,
     val isParent: Boolean = false,
     val reported: Map<String, String> = emptyMap(),
+    val deleting: Boolean = false,
+    val deleted: Boolean = false,
+    val deleteError: String? = null,
 )
 
 @HiltViewModel
@@ -137,6 +143,25 @@ class HistoryDetailViewModel @Inject constructor(
         _state.update { it.copy(reported = it.reported + (messageId to ticketNumber)) }
     }
 
+    /** Удаление диалога тьютора доступно только ученику-владельцу, не родителю. */
+    fun deleteTutorSession() {
+        val current = _state.value
+        if (studentId != null || type != HistoryType.TUTOR_SESSION || current.deleting || current.deleted) return
+        _state.update { it.copy(deleting = true, deleteError = null) }
+        viewModelScope.launch {
+            when (val result = historyRepository.deleteTutorSession(id)) {
+                is AppResult.Success -> _state.update { it.copy(deleting = false, deleted = true) }
+                is AppResult.Failure -> _state.update {
+                    it.copy(deleting = false, deleteError = result.error.userMessage)
+                }
+            }
+        }
+    }
+
+    fun clearDeleteError() {
+        _state.update { it.copy(deleteError = null) }
+    }
+
     /** AI reports are only allowed for the student's own tutor message; parents are routed to support. */
     suspend fun reportAiError(messageId: String, description: String): AppResult<AiReportCreated> {
         if (studentId != null) {
@@ -151,7 +176,6 @@ class HistoryDetailViewModel @Inject constructor(
 @Composable
 fun HistoryDetailScreen(
     onBack: () -> Unit,
-    onOpenBilling: () -> Unit,
     onReportViaSupport: ((taskId: String?, sessionId: String?) -> Unit)? = null,
 ) {
     val vm: HistoryDetailViewModel = hiltViewModel()
@@ -159,6 +183,12 @@ fun HistoryDetailScreen(
     val colors = ExamTheme.colors
     val detail = state.detail
     var reportTarget by remember { mutableStateOf<AiReportTarget?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val canDelete = detail?.type == HistoryType.TUTOR_SESSION && !state.isParent
+
+    LaunchedEffect(state.deleted) {
+        if (state.deleted) onBack()
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         EtTopBar(
@@ -166,6 +196,14 @@ fun HistoryDetailScreen(
             subtitle = detail?.let { it.type.label + (if (state.isParent) " · история ребёнка" else "") },
             onBack = onBack,
             actions = {
+                if (canDelete) {
+                    EtIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Удалить диалог",
+                        onClick = { confirmDelete = true },
+                        enabled = !state.deleting && !state.loading,
+                    )
+                }
                 EtIconButton(
                     icon = Icons.Rounded.Refresh,
                     contentDescription = "Обновить запись",
@@ -174,6 +212,15 @@ fun HistoryDetailScreen(
                 )
             },
         )
+        if (state.deleteError != null) {
+            NoticeBanner(
+                text = state.deleteError!!,
+                tone = NoticeTone.WARNING,
+                actionLabel = "Скрыть",
+                onAction = vm::clearDeleteError,
+                modifier = Modifier.padding(horizontal = Space.x4, vertical = Space.x2),
+            )
+        }
         when {
             state.loading && detail == null -> FullScreenLoading(label = "Загружаем запись…")
             state.error != null && detail == null -> {
@@ -187,18 +234,17 @@ fun HistoryDetailScreen(
                     title = when {
                         permissionDenied && state.isParent -> "История ребёнка закрыта"
                         permissionDenied -> "Доступ к истории закрыт"
-                        historyExpired -> "Запись недоступна на тарифе"
+                        historyExpired -> "Запись недоступна"
                         else -> "Не удалось загрузить запись"
                     },
-                    secondaryLabel = if (permissionDenied || historyExpired) "Тарифы" else "Назад",
-                    onSecondary = if (permissionDenied || historyExpired) onOpenBilling else onBack,
+                    secondaryLabel = if (permissionDenied) null else "Назад",
+                    onSecondary = if (permissionDenied) null else onBack,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
             detail != null -> HistoryDetailContent(
                 detail = detail,
                 state = state,
-                onOpenBilling = onOpenBilling,
                 onReportViaSupport = onReportViaSupport,
                 onReport = { message, d ->
                     reportTarget = AiReportTarget(
@@ -226,13 +272,27 @@ fun HistoryDetailScreen(
             onReported = { messageId, ticketNumber -> vm.markReported(messageId, ticketNumber) },
         )
     }
+    if (confirmDelete) {
+        EtDialog(
+            title = "Удалить диалог?",
+            message = "Сообщения этого диалога будут удалены безвозвратно. Учебные попытки останутся в прогрессе и истории занятий.",
+            confirmLabel = "Удалить",
+            onConfirm = {
+                confirmDelete = false
+                vm.deleteTutorSession()
+            },
+            onDismiss = { confirmDelete = false },
+            dismissLabel = "Отмена",
+            destructive = true,
+            loading = state.deleting,
+        )
+    }
 }
 
 @Composable
 private fun HistoryDetailContent(
     detail: HistoryDetail,
     state: HistoryDetailUiState,
-    onOpenBilling: () -> Unit,
     onReportViaSupport: ((taskId: String?, sessionId: String?) -> Unit)?,
     onReport: (HistoryMessage, HistoryDetail) -> Unit,
 ) {
@@ -248,7 +308,7 @@ private fun HistoryDetailContent(
         if (state.isParent && detail.type == HistoryType.TUTOR_SESSION) {
             item(key = "parent-note") {
                 NoticeBanner(
-                    text = "Ты смотришь историю ребёнка. Сообщить об ошибке в ответе AI можно через обращение в поддержку — выбери тему «Ошибка в ответе AI».",
+                    text = "Ты смотришь историю ребёнка. Сообщить об ошибке в ответе ИИ можно через обращение в поддержку — выбери тему «Ошибка в ответе ИИ».",
                     tone = NoticeTone.INFO,
                     actionLabel = if (onReportViaSupport != null) "В поддержку" else null,
                     onAction = if (onReportViaSupport != null) {

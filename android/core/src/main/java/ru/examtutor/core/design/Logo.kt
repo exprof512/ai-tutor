@@ -92,7 +92,7 @@ fun ExamMark(
     }
 }
 
-/** Mark + "ExamTutor" wordmark. */
+/** Mark + «ЭкзамТьютор» wordmark. */
 @Composable
 fun ExamBrandRow(
     modifier: Modifier = Modifier,
@@ -104,7 +104,7 @@ fun ExamBrandRow(
         ExamMark(size = markSize)
         Spacer(Modifier.width(10.dp))
         Text(
-            text = "ExamTutor",
+            text = "ЭкзамТьютор",
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,

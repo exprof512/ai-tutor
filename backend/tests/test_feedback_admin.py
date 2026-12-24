@@ -919,7 +919,8 @@ async def test_ticket_lifecycle_ownership_and_duplicate(ctx):
     meta = await ctx.client.get("/api/v1/support/meta")
     assert meta.status_code == 200
     body = meta.json()
-    assert {item["value"] for item in body["ticket_categories"]} >= {"ai_answer", "payment", "bug"}
+    assert {item["value"] for item in body["ticket_categories"]} >= {"ai_answer", "bug"}
+    assert "payment" not in {item["value"] for item in body["ticket_categories"]}
     assert "ticket_statuses" in body and body["limits"]["attachments_per_message"] == 3
     assert body["attachment"]["max_size_bytes"] == 5 * 1024 * 1024
 
@@ -988,7 +989,7 @@ async def test_ai_report_auto_context_links_and_quality_event(ctx, monkeypatch):
     # Авто-тикет: категория ai_answer, тема, связи в обе стороны.
     ticket = await db_scalar(ctx, select(SupportTicket).where(SupportTicket.id == uuid.UUID(data["ticket_id"])))
     assert ticket.category == "ai_answer"
-    assert ticket.subject == "Жалоба на ответ AI"
+    assert ticket.subject == "Жалоба на ответ ИИ"
     assert ticket.status == "new"
     assert ticket.user_id == user_a
     assert ticket.task_id == task_id and ticket.tutor_session_id == session_id
@@ -1034,7 +1035,7 @@ async def test_ai_report_auto_context_links_and_quality_event(ctx, monkeypatch):
     detail = await ctx.client.get(f"/api/v1/support/tickets/{ticket.id}", headers=headers_a)
     assert detail.status_code == 200
     assert detail.json()["category"] == "ai_answer"
-    assert detail.json()["subject"] == "Жалоба на ответ AI"
+    assert detail.json()["subject"] == "Жалоба на ответ ИИ"
     assert detail.json()["ai_report"] is not None
     assert detail.json()["ai_report"]["id"] == report["id"]
     assert "admin_note" not in detail.json()["ai_report"]
@@ -1985,7 +1986,7 @@ async def test_materials_rules_skills_and_manual_verification_review(ctx):
             explanation="AI evaluator посчитал ответ неверным.",
             warnings=[{"code": "conflict"}],
             dimensions={
-                "answer_correctness": {"is_correct": False, "confidence": 0.55, "method": "ai_review", "label": "Оценено AI"},
+                "answer_correctness": {"is_correct": False, "confidence": 0.55, "method": "ai_review", "label": "Оценено ИИ"},
                 "explanation_quality": {"status": "not_assessed", "confidence": None, "method": "reference_answer", "note": ""},
                 "criteria_compliance": {"status": "not_applicable", "criteria": None, "note": ""},
             },
@@ -2170,7 +2171,7 @@ async def test_admin_rbac_roles_and_denial_audit(ctx):
             reference_answer="2;3",
             explanation="",
             dimensions={
-                "answer_correctness": {"is_correct": False, "confidence": 0.5, "method": "ai_review", "label": "Оценено AI"},
+                "answer_correctness": {"is_correct": False, "confidence": 0.5, "method": "ai_review", "label": "Оценено ИИ"},
                 "explanation_quality": {"status": "not_assessed"},
                 "criteria_compliance": {"status": "not_applicable"},
             },
@@ -2361,7 +2362,7 @@ async def test_admin_spa_is_served(ctx):
     assert page.status_code == 200, page.text
     assert "text/html" in page.headers["content-type"]
     html = page.text
-    assert "ExamTutor" in html and "admin" in html.lower()
+    assert "ЭкзамТьютор" in html and "admin" in html.lower()
     assert "/admin/assets/app.js" in html and "/admin/assets/styles.css" in html
     # Никаких внешних CDN/скриптов.
     assert "https://" not in html and "http://" not in html

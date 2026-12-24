@@ -1,0 +1,198 @@
+# =============================================================================
+# ExamTutor — production nginx template (рендерится официальным entrypoint nginx)
+# =============================================================================
+# Монтируется как:
+#   /etc/nginx/templates/examtutor.conf.template
+# Официальный образ nginx (20-envsubst-on-templates.sh) подставляет ТОЛЬКО
+# определённые env-переменные (у нас — DOMAIN) и пишет
+# /etc/nginx/conf.d/examtutor.conf. Nginx-переменные ($host, $uri, ...) остаются
+# как есть, т.к. envsubst получает список только существующих env-имён.
+#
+# Требования:
+#   * DOMAIN — имя без схемы/слэша, нижний регистр (например examtutor.example);
+#   * сертификат уже выпущен в /etc/letsencrypt/live/${DOMAIN}/ (см.
+#     docs/DOMAIN_SETUP.md; сначала standalone без nginx, потом этот конфиг);
+#   * backend доступен как backend:8000 в сети compose (не публикуется наружу).
+#
+# Порты: только 80 и 443 (проброс в docker-compose.prod.yml). 443 на текущей ВМ
+# занят amnezia-xray — до запуска nginx конфликт должен быть решён владельцем
+# (docs/DOMAIN_SETUP.md). Этот файл не трогает и не настраивает xray.
+# =============================================================================
+
+# Скрыть версию nginx в заголовке Server (сам заголовок остаётся "nginx").
+server_tokens off;
+
+# -----------------------------------------------------------------------------
+# Rate limiting (per client IP). Backend дополнительно применяет свои лимиты
+# (RATE_LIMIT_* / AI_RATE_LIMIT_PER_MINUTE). Здесь — грубый крайний рубеж.
+# burst/nodelay сглаживают всплески; при NAT/общем IP лимиты можно ослабить.
+# -----------------------------------------------------------------------------
+limit_req_zone $binary_remote_addr zone=examtutor_general:10m rate=300r/m;
+limit_req_zone $binary_remote_addr zone=examtutor_auth:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=examtutor_ai:10m rate=30r/m;
+limit_req_status 429;
+limit_req_log_level warn;
+
+# -----------------------------------------------------------------------------
+# Gzip для текстовых ответов (API JSON, admin assets, документация nginx).
+# -----------------------------------------------------------------------------
+gzip on;
+gzip_vary on;
+gzip_proxied any;
+gzip_comp_level 5;
+gzip_min_length 1024;
+gzip_types application/json application/javascript text/javascript text/css text/plain application/xml application/xml+rss image/svg+xml;
+
+# -----------------------------------------------------------------------------
+# Upstream: backend только во внутренней compose-сети.
+# -----------------------------------------------------------------------------
+upstream examtutor_backend {
+    server backend:8000;
+    keepalive 16;
+}
+
+# -----------------------------------------------------------------------------
+# HTTP :80 — только ACME HTTP-01 (webroot) + редирект на HTTPS.
+# -----------------------------------------------------------------------------
+server {
+    listen 80 default_server;
+    server_name ${DOMAIN};
+
+    # Let's Encrypt HTTP-01: отдаём challenge БЕЗ редиректа на HTTPS.
+    # certbot --webroot -w /var/www/certbot пишет в
+    # /var/www/certbot/.well-known/acme-challenge/<token>.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        try_files $uri =404;
+        access_log off;
+    }
+
+    location / {
+        return 301 https://${DOMAIN}$request_uri;
+    }
+}
+
+# -----------------------------------------------------------------------------
+# HTTPS :443 — TLS 1.2/1.3, HSTS/security headers, проксирование на backend.
+# -----------------------------------------------------------------------------
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+
+    # TLS 1.2 + TLS 1.3 (TLS 1.0/1.1 отключены). OCSP stapling не включаем:
+    # Let's Encrypt прекратил OCSP-сервис; OCSP-заглушки только добавляют риск.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384;
+    ssl_session_cache shared:examtutor_ssl:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # HSTS, CSP и остальные заголовки — ТОЛЬКО для HTTPS-сервера. Не добавляйте
+    # add_header в location{} ниже: иначе server-level заголовки перестанут
+    # наследоваться (правило nginx). См. infrastructure/nginx/README.md.
+    include /etc/nginx/snippets/security-headers.conf;
+
+    # --- Базовые лимиты -------------------------------------------------------
+    # 8m = 8 МиБ; совпадает с backend MAX_BODY_BYTES=8388608. Увеличивать вместе.
+    client_max_body_size 8m;
+    client_body_timeout 60s;
+    client_header_timeout 15s;
+    keepalive_timeout 65s;
+
+    # --- Общие proxy-настройки (наследуются всеми location ниже) --------------
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 5s;
+    # AI-запросы: DEEPSEEK_TIMEOUT_SECONDS=40 + повторы. 90s — компромисс для
+    # 1 vCPU; при худшем сценарии повторов запрос может быть обрезан раньше
+    # ответа backend — согласуйте с DEEPSEEK_* (см. README.md).
+    proxy_send_timeout 90s;
+    proxy_read_timeout 90s;
+    proxy_buffering on;
+    proxy_buffers 16 16k;
+    proxy_busy_buffers_size 32k;
+    # Скрыть токены upstream (uvicorn); nginx отдаёт только "Server: nginx".
+    proxy_hide_header Server;
+    proxy_hide_header X-Powered-By;
+
+    # --- Health: без rate limit и без спама в access-лог ---------------------
+    location = /healthz {
+        access_log off;
+        proxy_pass http://examtutor_backend;
+    }
+
+    location = /readyz {
+        access_log off;
+        proxy_pass http://examtutor_backend;
+    }
+
+    # --- Документация API в production закрыта --------------------------------
+    # Swagger UI (/docs) и ReDoc используют inline-скрипты/CDN и несовместимы с
+    # CSP выше. Backend по-прежнему отдаёт эти маршруты — снаружи их закрывает
+    # nginx. Для отладки на закрытом стенде временно закомментируйте блок.
+    location ~ ^/(docs|redoc|openapi\.json)(/|$) {
+        return 404;
+    }
+
+    # --- Более строгие лимиты для auth и AI ----------------------------------
+    location ^~ /api/v1/auth/ {
+        limit_req zone=examtutor_auth burst=10 nodelay;
+        proxy_pass http://examtutor_backend;
+    }
+
+    location ^~ /api/v1/tutor {
+        limit_req zone=examtutor_ai burst=10 nodelay;
+        proxy_pass http://examtutor_backend;
+    }
+
+    # --- Всё остальное: /admin SPA, /api/v1/*, /admin/assets, загрузки и т.д. --
+    # Backend сам проверяет авторизацию/владельца; статики uploads наружу нет.
+    location / {
+        limit_req zone=examtutor_general burst=120 nodelay;
+        proxy_pass http://examtutor_backend;
+    }
+
+    # ОПЦИОНАЛЬНО (рекомендуется для /admin): ограничить админку по IP/VPN.
+    # Пример (раскомментировать и подставить реальный IP; НЕ публикуйте админку
+    # без необходимости — 2FA в текущей версии нет):
+    #
+    # location ^~ /admin/ {
+    #     allow 203.0.113.10;   # ваш офис/VPN IP (пример из документации)
+    #     deny all;
+    #     limit_req zone=examtutor_general burst=60 nodelay;
+    #     proxy_pass http://examtutor_backend;
+    # }
+    #
+    # Учтите: API админки (/api/v1/admin/) этим блоком не закрывается; для
+    # полноценного ограничения нужен VPN/allowlist на уровне firewall.
+}
+
+# -----------------------------------------------------------------------------
+# Внутренний health-listener только на loopback контейнера (не публикуется).
+# Docker healthcheck nginx ходит сюда; снаружи порт 8080 недоступен.
+# -----------------------------------------------------------------------------
+server {
+    listen 127.0.0.1:8080;
+    access_log off;
+
+    location = /nginx-health {
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 404;
+    }
+}

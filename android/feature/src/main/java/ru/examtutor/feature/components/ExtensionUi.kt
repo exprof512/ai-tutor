@@ -304,10 +304,11 @@ fun VerificationDetails(
 }
 
 // ---------------------------------------------------------------------------
-// 402 quota / upgrade CTA
+// 402 quota / limit notice (Release 1.0: no paid plans or upgrade CTA)
 // ---------------------------------------------------------------------------
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun QuotaUpgradeNotice(
     error: AppError?,
     onUpgrade: (() -> Unit)?,
@@ -325,14 +326,14 @@ fun QuotaUpgradeNotice(
             if (quota.period.isNotBlank()) append(" (${BillingText.periodLabel(quota.period)})")
             append(". ")
         }
-        append("Открой «Подписка и тарифы», чтобы увеличить лимиты.")
+        append("Лимит обновится автоматически — повтори попытку позже.")
     }
     Column(modifier = modifier.fillMaxWidth()) {
         NoticeBanner(
-            text = quota.message.ifBlank { error?.userMessage ?: "Лимит на текущем тарифе исчерпан." },
+            text = quota.message.ifBlank { error?.userMessage ?: "Лимит исчерпан." },
             tone = NoticeTone.WARNING,
-            actionLabel = if (onUpgrade != null) "Тарифы" else onDismiss?.let { "Скрыть" },
-            onAction = onUpgrade ?: onDismiss,
+            actionLabel = onDismiss?.let { "Скрыть" },
+            onAction = onDismiss,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -346,6 +347,7 @@ fun QuotaUpgradeNotice(
 
 /** Banner for a 402 quota/cost limit when the ViewModel already extracted the quota metadata. */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun QuotaInfoBanner(
     quota: QuotaInfo?,
     onUpgrade: (() -> Unit)?,
@@ -355,10 +357,10 @@ fun QuotaInfoBanner(
     val colors = ExamTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         NoticeBanner(
-            text = q.message.ifBlank { "Лимит на текущем тарифе исчерпан." },
+            text = q.message.ifBlank { "Лимит исчерпан." },
             tone = NoticeTone.WARNING,
-            actionLabel = if (onUpgrade != null) "Тарифы" else null,
-            onAction = onUpgrade,
+            actionLabel = null,
+            onAction = null,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -368,7 +370,7 @@ fun QuotaInfoBanner(
                     if (q.period.isNotBlank()) append(" (${BillingText.periodLabel(q.period)})")
                     append(". ")
                 }
-                append("Открой «Подписка и тарифы», чтобы увеличить лимиты.")
+                append("Лимит обновится автоматически — повтори попытку позже.")
             },
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
@@ -434,7 +436,7 @@ fun AiReportDialog(
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 if (created != null) {
                     Text(
-                        text = "Мы получили жалобу на ответ AI. Номер обращения: ${created?.ticketNumber?.ifBlank { created?.ticketId }.orEmpty()}.",
+                        text = "Мы получили жалобу на ответ ИИ. Номер обращения: ${created?.ticketNumber?.ifBlank { created?.ticketId }.orEmpty()}.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurface,
                     )
@@ -626,7 +628,6 @@ fun RatingStars(
 
 private fun parentTabIcon(tab: ParentTab): ImageVector = when (tab) {
     ParentTab.CHILDREN -> Icons.Rounded.FamilyRestroom
-    ParentTab.SUBSCRIPTION -> Icons.Rounded.CreditCard
     ParentTab.SUPPORT -> Icons.Rounded.SupportAgent
     ParentTab.PROFILE -> Icons.Rounded.Person
 }

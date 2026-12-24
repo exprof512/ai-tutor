@@ -42,6 +42,8 @@ interface HistoryRepository {
         description: String,
     ): AppResult<AiReportCreated>
     suspend fun aiReportsMine(): AppResult<List<AiReport>>
+    /** Удалить диалог тьютора (только владелец). */
+    suspend fun deleteTutorSession(sessionId: String): AppResult<Unit>
 }
 
 /** Family links, parent cabinet data and notifications. */
